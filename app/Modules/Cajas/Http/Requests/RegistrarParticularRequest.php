@@ -11,12 +11,25 @@ class RegistrarParticularRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $ciLimpio = isset($this->ci) ? trim((string) $this->ci) : '';
+
+        $this->merge([
+            'nombres' => isset($this->nombres) ? mb_strtoupper(trim((string) $this->nombres), 'UTF-8') : null,
+            'apellidos' => isset($this->apellidos) ? mb_strtoupper(trim((string) $this->apellidos), 'UTF-8') : null,
+            'ci' => $ciLimpio !== '' ? mb_strtoupper($ciLimpio, 'UTF-8') : null,
+            'complemento' => !empty($this->complemento) ? mb_strtoupper(trim((string) $this->complemento), 'UTF-8') : null,
+            'expedido' => !empty($this->expedido) ? mb_strtoupper(trim((string) $this->expedido), 'UTF-8') : 'LP',
+        ]);
+    }
+
     public function rules(): array
     {
         return [
             'nombres' => 'required|string|max:100',
             'apellidos' => 'required|string|max:100',
-            'ci' => 'required|string|max:25|unique:personas,ci',
+            'ci' => 'nullable|string|max:25|unique:personas,ci',
             'complemento' => 'nullable|string|max:10',
             'expedido' => 'nullable|string|max:10',
             'fecha_nacimiento' => 'nullable|date',
@@ -34,7 +47,6 @@ class RegistrarParticularRequest extends FormRequest
         return [
             'nombres.required' => 'Los nombres son obligatorios.',
             'apellidos.required' => 'Los apellidos son obligatorios.',
-            'ci.required' => 'El Carnet de Identidad es obligatorio.',
             'ci.unique' => 'Ya existe una persona registrada con este número de CI.',
         ];
     }

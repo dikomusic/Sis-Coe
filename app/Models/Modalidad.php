@@ -13,7 +13,13 @@ class Modalidad extends Model
         'nombre',
         'cantidad_clases',
         'frecuencia_semanal',
-        'activo'
+        'es_fin_de_semana',
+        'activo',
+    ];
+
+    protected $casts = [
+        'es_fin_de_semana' => 'boolean',
+        'activo' => 'boolean',
     ];
 
     public function disciplina()
@@ -26,4 +32,3 @@ class Modalidad extends Model
         return $this->hasMany(Tarifa::class, 'modalidad_id');
     }
 }
-

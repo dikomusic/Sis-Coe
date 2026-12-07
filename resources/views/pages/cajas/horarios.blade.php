@@ -13,7 +13,22 @@
             <p class="text-xs text-slate-500 mt-0.5">Supervisión en tiempo real de cupos por turno. Seleccione un turno para consultar la nómina de alumnos.</p>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Selector de Temporada Oficial -->
+            <form action="{{ route('cajas.cambiar-temporada') }}" method="POST" class="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                @csrf
+                <button type="submit" name="temporada" value="REGULAR" 
+                        class="px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 {{ ($temporadaActiva ?? 'REGULAR') === 'REGULAR' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900' }}">
+                    <span>🔵</span>
+                    <span>Regular</span>
+                </button>
+                <button type="submit" name="temporada" value="VACACIONES" 
+                        class="px-3 py-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 {{ ($temporadaActiva ?? 'REGULAR') === 'VACACIONES' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900' }}">
+                    <span>☀️</span>
+                    <span>Vacaciones</span>
+                </button>
+            </form>
+
             <!-- Botón Cobro en Ventanilla -->
             <a href="{{ route('cajas.ventanilla') }}" 
                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF0066] hover:bg-[#E6005C] text-white font-bold text-xs shadow-md shadow-[#FF0066]/25 transition-all active:scale-95 shrink-0">

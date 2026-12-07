@@ -41,9 +41,14 @@ class Inscripcion extends Model
         return $this->belongsTo(Tarifa::class, 'tarifa_id');
     }
 
+    public function detallePago()
+    {
+        return $this->hasOne(ComprobanteDetalle::class, 'inscripcion_id');
+    }
+
     public function pago()
     {
-        return $this->hasOne(PagoFactura::class, 'inscripcion_id');
+        return $this->detallePago()->with('comprobante');
     }
 
     public function tarjeta()
@@ -68,4 +73,3 @@ class Inscripcion extends Model
         return 'INS-' . $year . '-' . str_pad($ultimo + 1, 5, '0', STR_PAD_LEFT);
     }
 }
-

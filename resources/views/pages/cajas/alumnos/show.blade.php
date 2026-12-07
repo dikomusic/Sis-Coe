@@ -178,7 +178,7 @@
                                 {{ $ins->horarioCurso?->disciplina?->nombre ?? 'CURSO COE' }}
                             </span>
                             <span class="text-[11px] text-slate-500 block">
-                                {{ $ins->horarioCurso?->modalidad?->nombre ?? 'Regular' }}
+                                {{ $ins->tarifa?->modalidad?->nombre ?? $ins->horarioCurso?->nivel?->nombre ?? 'Regular' }}
                             </span>
                         </div>
                         <span class="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
@@ -194,7 +194,7 @@
                         </p>
                         <p>
                             Docente: <strong class="text-slate-800 dark:text-slate-200">
-                                {{ $ins->horarioCurso?->instructor?->persona?->nombre_completo ?? 'Sin Asignar' }}
+                                {{ $ins->horarioCurso?->nombre_instructores ?: 'Sin Asignar' }}
                             </strong>
                         </p>
                         <p class="text-[11px] text-slate-400">
@@ -264,7 +264,7 @@
                                     {{ $ins->horarioCurso?->disciplina?->nombre ?? 'DISCIPLINA' }}
                                 </span>
                                 <span class="text-[10px] text-slate-400 block mt-0.5">
-                                    {{ $ins->horarioCurso?->modalidad?->nombre ?? 'Regular' }}
+                                    {{ $ins->tarifa?->modalidad?->nombre ?? $ins->horarioCurso?->nivel?->nombre ?? 'Regular' }}
                                 </span>
                             </td>
 
@@ -280,7 +280,7 @@
 
                             <!-- Docente -->
                             <td class="px-4 py-3 text-slate-800 dark:text-slate-200 font-semibold">
-                                {{ $ins->horarioCurso?->instructor?->persona?->nombre_completo ?? 'Sin Asignar' }}
+                                {{ $ins->horarioCurso?->nombre_instructores ?: 'Sin Asignar' }}
                             </td>
 
                             <!-- Monto Pagado -->

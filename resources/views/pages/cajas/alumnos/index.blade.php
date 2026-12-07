@@ -232,12 +232,12 @@
                         <span>Ver Historial</span>
                     </a>
 
-                    <a href="{{ route('cajas.ventanilla', ['search' => $alumno->ci]) }}" 
+                    <a href="{{ route('cajas.ventanilla', ['persona_id' => $alumno->id]) }}" 
                        class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#FF0066] hover:bg-[#E6005C] text-white font-black text-xs shadow-sm transition-all active:scale-95">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                         </svg>
-                        <span>Cobrar / Renovar</span>
+                        <span>Renovar / Cobrar</span>
                     </a>
                 </div>
             </div>
@@ -296,14 +296,27 @@
                                 </span>
                             </td>
 
-                            <!-- Categoría -->
+                            <!-- Categoría y Estado de Perfil -->
                             <td class="px-4 py-3 text-center">
+                                @php
+                                    $ultTarj = $alumno->inscripciones->first()?->tarjeta;
+                                    $esActivo = $ultTarj ? $ultTarj->esValida() : false;
+                                @endphp
                                 <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase inline-block
                                     {{ $alumno->tipo_persona === 'SOCIO' || $alumno->tipo_persona === 'SOCIO_TITULAR' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' : '' }}
                                     {{ $alumno->tipo_persona === 'BENEFICIARIO' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : '' }}
                                     {{ $alumno->tipo_persona === 'PARTICULAR' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' : '' }}">
                                     {{ $alumno->tipo_persona ?? 'PARTICULAR' }}
                                 </span>
+                                @if($esActivo)
+                                    <span class="block mt-1 text-[9px] font-black uppercase text-emerald-600 dark:text-emerald-400">
+                                        ● Activo (Tarjeta Gratis)
+                                    </span>
+                                @else
+                                    <span class="block mt-1 text-[9px] font-black uppercase text-slate-400">
+                                        ○ Inactivo (Cobro)
+                                    </span>
+                                @endif
                             </td>
 
                             <!-- Cursos / Pases -->
@@ -334,10 +347,27 @@
                                         <span>Historial</span>
                                     </a>
 
-                                    <a href="{{ route('cajas.ventanilla', ['search' => $alumno->ci]) }}" 
-                                       class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black bg-[#FF0066] hover:bg-[#E6005C] text-white shadow-sm transition-all active:scale-95"
-                                       title="Cobrar o Renovar en Ventanilla">
-                                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    @if($esActivo)
+                                        <a href="{{ route('cajas.ventanilla', ['persona_id' => $alumno->id]) }}" 
+                                           class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all active:scale-95"
+                                           title="Renovar Tarjeta Gratuita en Ventanilla">
+                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                            </svg>
+                                            <span>Renovar Gratis</span>
+                                        </a>
+                                    @else
+                                        <a href="{{ route('cajas.ventanilla', ['persona_id' => $alumno->id]) }}" 
+                                           class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-black bg-[#FF0066] hover:bg-[#E6005C] text-white shadow-sm transition-all active:scale-95"
+                                           title="Cobrar Inscripción / Renovación en Ventanilla">
+                                            <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                                            </svg>
+                                            <span>Cobrar</span>
+                                        </a>
+                                    @endif
+                                </div>
+                            </td>
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                                         </svg>
                                         <span>Cobrar</span>

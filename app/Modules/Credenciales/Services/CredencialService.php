@@ -17,20 +17,20 @@ class CredencialService
 
     public function emitirCredencial(string $tipo, int $id, array $datos, ?UploadedFile $imgFrontal = null, ?UploadedFile $imgTrasera = null): Credencial
     {
-        $model = $tipo === 'socio' || $tipo === 'titular'
-            ? SocioTitular::findOrFail($id)
-            : BeneficiarioTitular::findOrFail($id);
+        $esSocio = ($tipo === 'socio' || $tipo === 'titular');
+        $model = $esSocio
+            ? SocioTitular::with('persona')->findOrFail($id)
+            : BeneficiarioTitular::with(['persona', 'parentescoRel'])->findOrFail($id);
 
         $emision = Carbon::parse($datos['fecha_emision']);
         $vencimiento = $this->calcularVencimiento($model, $tipo, $emision);
 
         $payload = [
-            'entidad_type'      => ($tipo === 'socio' || $tipo === 'titular') ? SocioTitular::class : BeneficiarioTitular::class,
-            'entidad_id'        => $id,
+            'persona_id'        => $model->persona_id,
             'fecha_emision'     => $emision,
             'fecha_vencimiento' => $vencimiento,
-            'estado'            => $datos['estado'] ?? 'activo',
-            'estado_credencial' => $datos['estado_credencial'] ?? 'EMITIDA',
+            'estado'            => strtoupper($datos['estado'] ?? 'ACTIVO'),
+            'motivo_estado'     => $datos['motivo_estado'] ?? $datos['estado_credencial'] ?? 'AFILIACION',
         ];
 
         if ($imgFrontal) {
@@ -60,11 +60,13 @@ class CredencialService
             return $emision->copy()->addYears(5);
         }
 
-        // Beneficiarios
+        // Beneficiarios: límite de edad 25 años para hijos (Normativa COE)
         $vencimiento = $emision->copy()->addYears(5);
+        $aplicaLimite = (bool) ($model->parentescoRel?->aplica_limite_edad ?? false);
+        $fechaNac = $model->persona?->fecha_nacimiento;
 
-        if (in_array(strtoupper($model->parentesco ?? ''), ['HIJO', 'HIJA', 'HIJASTRO', 'HIJASTRA']) && !empty($model->fecha_nacimiento)) {
-            $cumple25 = Carbon::parse($model->fecha_nacimiento)->addYears(25);
+        if ($aplicaLimite && !empty($fechaNac)) {
+            $cumple25 = Carbon::parse($fechaNac)->addYears(25);
             if ($vencimiento->gt($cumple25)) {
                 $vencimiento = $cumple25;
             }

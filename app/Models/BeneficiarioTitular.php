@@ -6,33 +6,26 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Carbon\Carbon;
 
-
 class BeneficiarioTitular extends Model
 {
     use HasFactory;
 
-    protected $table = 'beneficiario_titular';
+    protected $table = 'beneficiarios_titulares';
     protected $primaryKey = 'id';
 
     protected $fillable = [
-        'id_titular',
-        'codigo_cossmil',
-        'parentesco',
-        'paterno',
-        'materno',
-        'nombres',
-        'ci',
-        'fecha_nacimiento',
-        'tipo_sangre',
-        'telf_cel',
-        'foto',
-        'fecha_alta_coe',
-        'estado_beneficiario',     // estado propio del beneficiario
-        'estado_por_titular',      // estado heredado del socio titular
-        'observacion',
-        'nota',
+        'socio_titular_id',
         'persona_id',
-        'parentesco_id'
+        'parentesco_id',
+        'codigo_cossmil',
+        'fecha_alta_coe',
+        'estado_beneficiario',
+        'estado_por_titular',
+        'observacion',
+    ];
+
+    protected $casts = [
+        'fecha_alta_coe' => 'date',
     ];
 
     public function persona()
@@ -40,58 +33,67 @@ class BeneficiarioTitular extends Model
         return $this->belongsTo(Persona::class, 'persona_id');
     }
 
-    protected $casts = [
-        'fecha_nacimiento' => 'date',
-        'fecha_alta_coe'   => 'date'
-    ];
-
-    /**
-     * Relación inversa:
-     * Un beneficiario pertenece a un único socio titular.
-     */
     public function titular()
     {
-        return $this->belongsTo(SocioTitular::class, 'id_titular', 'id_titular');
+        return $this->belongsTo(SocioTitular::class, 'socio_titular_id', 'id');
+    }
+
+    public function socioTitular()
+    {
+        return $this->titular();
+    }
+
+    public function parentescoRel()
+    {
+        return $this->belongsTo(Parentesco::class, 'parentesco_id');
+    }
+
+    public function credenciales()
+    {
+        return $this->hasMany(Credencial::class, 'persona_id', 'persona_id');
     }
 
     public function documentos()
     {
-        return $this->morphMany(\App\Models\DocumentoRespaldo::class, 'documentable');
+        return $this->hasMany(DocumentoRespaldo::class, 'persona_id', 'persona_id');
+    }
+
+    public function documentosRespaldos()
+    {
+        return $this->documentos();
     }
 
     /**
-     * Verificar si el beneficiario debe darse de baja por edad (solo hijos)
-     * Llama a este método después de guardar o en un comando/artisan
+     * Normativa COE: los hijos beneficiarios pasan a BAJA al cumplir 25 años.
      */
-    public function verificarBajaPorEdad()
+    public function verificarBajaPorEdad(): void
     {
-        // Solo aplica a hijos
-        if (!in_array($this->parentesco, ['HIJO', 'HIJA', 'HIJASTRO', 'HIJASTRA'])) {
+        $aplicaLimite = (bool) ($this->parentescoRel?->aplica_limite_edad ?? false);
+        $fechaNac = $this->persona?->fecha_nacimiento;
+
+        if (!$aplicaLimite || !$fechaNac) {
             return;
         }
 
-        if (!$this->fecha_nacimiento) {
-            return;
-        }
+        $edad = Carbon::parse($fechaNac)->age;
 
-        // Calcular edad exacta
-         $edad = Carbon::parse($this->fecha_nacimiento)->age;
-
-        // Si ya cumplió 28 años o más
         if ($edad >= 25) {
             $this->estado_beneficiario = 'BAJA';
-            $this->observacion = 'Baja según normativa de edad vigente.';
-            $this->saveQuietly(); // Guarda sin disparar eventos extras
+            $this->observacion = 'Baja automática por mayoría de edad (25 años según normativa COE).';
+            $this->saveQuietly();
         }
     }
 
-
-        // En SocioTitular.php y BeneficiarioTitular.php
-public function credenciales()
-{
-    return $this->morphMany(Credencial::class, 'entidad', 'entidad_type', 'entidad_id');
-}
-
-
-
+    // Accessors transparentes hacia Persona y Parentesco (3FN)
+    public function getIdTitularAttribute(): int { return (int) $this->socio_titular_id; }
+    public function getIdBeneficiarioAttribute(): int { return (int) $this->id; }
+    public function getNombresAttribute(): ?string { return $this->persona?->nombres; }
+    public function getPaternoAttribute(): ?string { return $this->persona?->paterno; }
+    public function getMaternoAttribute(): ?string { return $this->persona?->materno; }
+    public function getCiAttribute(): ?string { return $this->persona?->ci; }
+    public function getFechaNacimientoAttribute() { return $this->persona?->fecha_nacimiento; }
+    public function getTipoSangreAttribute(): ?string { return $this->persona?->tipo_sangre; }
+    public function getTelfCelAttribute(): ?string { return $this->persona?->telf_cel; }
+    public function getFotoAttribute(): ?string { return $this->persona?->foto; }
+    public function getParentescoAttribute(): ?string { return $this->parentescoRel?->nombre; }
 }

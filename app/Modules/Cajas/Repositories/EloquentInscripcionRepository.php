@@ -3,6 +3,8 @@
 namespace App\Modules\Cajas\Repositories;
 
 use App\Shared\Repositories\BaseEloquentRepository;
+use App\Models\ComprobanteDetalle;
+use App\Models\ComprobantePago;
 use App\Models\Inscripcion;
 use App\Models\PagoFactura;
 use App\Modules\Cajas\Contracts\InscripcionRepositoryInterface;
@@ -33,16 +35,18 @@ class EloquentInscripcionRepository extends BaseEloquentRepository implements In
         return Inscripcion::with([
             'persona',
             'horarioCurso.disciplina',
-            'horarioCurso.instructor.persona',
+            'horarioCurso.ambiente',
+            'horarioCurso.nivel',
+            'horarioCurso.instructores.persona',
             'tarifa.modalidad',
-            'pago',
+            'pago.comprobante',
             'tarjeta'
         ])->find($id);
     }
 
     public function getRecientes(int $limit = 8): Collection
     {
-        return Inscripcion::with(['persona', 'horarioCurso.disciplina', 'pago', 'tarjeta'])
+        return Inscripcion::with(['persona', 'horarioCurso.disciplina', 'pago.comprobante', 'tarjeta'])
             ->latest()
             ->take($limit)
             ->get();
@@ -50,19 +54,19 @@ class EloquentInscripcionRepository extends BaseEloquentRepository implements In
 
     public function paginateConFiltros(array $filtros, int $perPage = 15): LengthAwarePaginator
     {
-        $query = Inscripcion::with(['persona', 'horarioCurso.disciplina', 'pago', 'tarjeta']);
+        $query = Inscripcion::with(['persona', 'horarioCurso.disciplina', 'pago.comprobante', 'tarjeta']);
 
         if (!empty($filtros['buscar'])) {
             $b = $filtros['buscar'];
-            $query->where(function($q) use ($b) {
+            $query->where(function ($q) use ($b) {
                 $q->where('codigo_inscripcion', 'ilike', "%{$b}%")
-                  ->orWhereHas('persona', function($qp) use ($b) {
+                  ->orWhereHas('persona', function ($qp) use ($b) {
                       $qp->where('ci', 'ilike', "%{$b}%")
                          ->orWhere('nombres', 'ilike', "%{$b}%")
                          ->orWhere('paterno', 'ilike', "%{$b}%");
                   })
-                  ->orWhereHas('pago', function($qp) use ($b) {
-                      $qp->where('numero_factura', 'ilike', "%{$b}%");
+                  ->orWhereHas('pago.comprobante', function ($qc) use ($b) {
+                      $qc->where('numero_factura', 'ilike', "%{$b}%");
                   });
             });
         }
@@ -80,16 +84,16 @@ class EloquentInscripcionRepository extends BaseEloquentRepository implements In
 
     public function getSiguienteNumeroFactura(): string
     {
-        $ultimoId = PagoFactura::max('id') ?? 0;
+        $ultimoId = ComprobantePago::max('id') ?? 0;
         $correlativo = str_pad($ultimoId + 1, 5, '0', STR_PAD_LEFT);
-        return 'FAC-' . date('Y') . '-' . $correlativo;
+        return 'REC-' . date('Y') . '-' . $correlativo;
     }
 
     public function getMetricasHoy(string $fecha): array
     {
         return [
             'total_inscritos' => Inscripcion::whereDate('created_at', $fecha)->count(),
-            'total_recaudado' => PagoFactura::whereDate('created_at', $fecha)->sum('importe_final'),
+            'total_recaudado' => (float) ComprobanteDetalle::whereDate('created_at', $fecha)->sum('importe_final'),
             'reprogramaciones_mes' => DB::table('reprogramaciones')->whereMonth('created_at', date('m'))->count(),
             'cursos_activos' => DB::table('horarios_cursos')->where('activo', true)->count()
         ];
@@ -97,8 +101,8 @@ class EloquentInscripcionRepository extends BaseEloquentRepository implements In
 
     public function getIngresosPorPeriodo(string $fechaInicio, string $fechaFin): Collection
     {
-        return PagoFactura::whereBetween(DB::raw('DATE(created_at)'), [$fechaInicio, $fechaFin])
-            ->with(['inscripcion.horarioCurso.disciplina'])
+        return ComprobanteDetalle::whereBetween(DB::raw('DATE(created_at)'), [$fechaInicio, $fechaFin])
+            ->with(['comprobante', 'inscripcion.horarioCurso.disciplina'])
             ->get();
     }
 }

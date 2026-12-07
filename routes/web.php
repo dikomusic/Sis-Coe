@@ -120,10 +120,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/inscripciones', [CajasModuleController::class, 'guardarInscripcion'])->name('store');
         Route::post('/inscripciones-lote', [CajasModuleController::class, 'guardarLoteInscripciones'])->name('store-lote');
         Route::get('/historial', [CajasModuleController::class, 'historial'])->name('historial');
+        Route::patch('/comprobantes/{id}/corregir', [CajasModuleController::class, 'corregirComprobante'])->name('comprobantes.corregir');
+        Route::post('/comprobantes/{id}/anular', [CajasModuleController::class, 'anularComprobante'])->name('comprobantes.anular');
         Route::get('/alumnos', [CajasModuleController::class, 'alumnos'])->name('alumnos');
         Route::get('/alumnos/{id}', [CajasModuleController::class, 'detalleAlumno'])->name('alumnos.detalle');
         Route::get('/tarjeta/{id}', [CajasModuleController::class, 'verTarjeta'])->name('tarjeta');
         Route::get('/horarios-cupos', [CajasModuleController::class, 'horarios'])->name('horarios');
+        Route::post('/cambiar-temporada', [CajasModuleController::class, 'cambiarTemporada'])->name('cambiar-temporada');
         Route::get('/reprogramaciones', [CajasModuleController::class, 'reprogramaciones'])->name('reprogramaciones');
         Route::post('/reprogramaciones', [CajasModuleController::class, 'guardarReprogramacion'])->name('reprogramaciones.store');
         Route::get('/reportes', [CajasModuleController::class, 'reportes'])->name('reportes');

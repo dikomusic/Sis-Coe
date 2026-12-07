@@ -61,6 +61,13 @@ class EloquentPersonaRepository extends BaseEloquentRepository implements Person
             ->get();
     }
 
+    public function buscarPorCiExacto(string $ci): ?Persona
+    {
+        return Persona::with(['socioTitular.grado', 'beneficiarioTitular', 'particular'])
+            ->where('ci', trim($ci))
+            ->first();
+    }
+
     public function buscarPorId(int $id): ?Persona
     {
         return Persona::with(['socioTitular.grado', 'beneficiarioTitular', 'particular'])->find($id);
@@ -82,12 +89,14 @@ class EloquentPersonaRepository extends BaseEloquentRepository implements Person
 
     public function createParticular(array $datosPersona, string $codigoParticular): Persona
     {
+        $ciLimpio = isset($datosPersona['ci']) ? trim((string) $datosPersona['ci']) : '';
+
         $persona = Persona::create([
-            'nombres' => strtoupper($datosPersona['nombres']),
-            'paterno' => !empty($datosPersona['paterno']) ? strtoupper($datosPersona['paterno']) : null,
-            'materno' => !empty($datosPersona['materno']) ? strtoupper($datosPersona['materno']) : null,
-            'ci' => $datosPersona['ci'] ?? null,
-            'telf_cel' => $datosPersona['telf_cel'] ?? null,
+            'nombres' => mb_strtoupper(trim((string) $datosPersona['nombres']), 'UTF-8'),
+            'paterno' => !empty($datosPersona['paterno']) ? mb_strtoupper(trim((string) $datosPersona['paterno']), 'UTF-8') : null,
+            'materno' => !empty($datosPersona['materno']) ? mb_strtoupper(trim((string) $datosPersona['materno']), 'UTF-8') : null,
+            'ci' => $ciLimpio !== '' ? mb_strtoupper($ciLimpio, 'UTF-8') : null,
+            'telf_cel' => !empty($datosPersona['telf_cel']) ? trim((string) $datosPersona['telf_cel']) : null,
             'tipo_persona' => 'PARTICULAR'
         ]);
 

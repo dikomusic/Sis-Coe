@@ -12,4 +12,8 @@ interface HorarioCursoRepositoryInterface extends BaseRepositoryInterface
     public function getDisciplinasConModalidadesYHorarios(): Collection;
     public function findById(int $id): ?HorarioCurso;
     public function obtenerPorDisciplina(int $disciplinaId): Collection;
+    public function obtenerActivosOrdenados(): Collection;
+    public function obtenerTemporadaActiva(): string;
+    public function obtenerDisciplinasActivas(): Collection;
+    public function obtenerTarifasActivas(): Collection;
 }

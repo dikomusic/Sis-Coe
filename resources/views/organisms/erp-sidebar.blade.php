@@ -130,7 +130,6 @@
                     </svg>
                     <div class="flex items-center justify-between w-full">
                         <span>Ventanilla Cobro</span>
-                        <span class="px-1.5 py-0.2 text-[9px] font-black rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">Rápido</span>
                     </div>
                 </a>
 
@@ -149,7 +148,6 @@
                     </svg>
                     <div class="flex items-center justify-between w-full">
                         <span>Padrón de Alumnos</span>
-                        <span class="px-1.5 py-0.2 text-[9px] font-black rounded bg-[#FF0066]/20 text-[#FF0066] border border-[#FF0066]/30">Únicos</span>
                     </div>
                 </a>
 

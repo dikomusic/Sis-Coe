@@ -23,6 +23,26 @@ class Persona extends Model
         'tipo_persona'
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(function (Persona $persona) {
+            foreach (['nombres', 'paterno', 'materno', 'ci', 'complemento', 'direccion'] as $campo) {
+                if (isset($persona->{$campo}) && is_string($persona->{$campo})) {
+                    $limpio = trim($persona->{$campo});
+                    if ($campo === 'ci' && in_array(mb_strtoupper($limpio, 'UTF-8'), ['', 'SN', 'S/N', 'S/CI', 'SIN CI', '-', '0', 'N/A'], true)) {
+                        $persona->{$campo} = null;
+                    } else {
+                        $persona->{$campo} = $limpio !== '' ? mb_strtoupper($limpio, 'UTF-8') : null;
+                    }
+                }
+            }
+            if (!empty($persona->tipo_persona)) {
+                $tp = mb_strtoupper(trim($persona->tipo_persona), 'UTF-8');
+                $persona->tipo_persona = $tp === 'SOCIO_TITULAR' ? 'SOCIO' : $tp;
+            }
+        });
+    }
+
     public function getNombreCompletoAttribute(): string
     {
         return trim("{$this->nombres} {$this->paterno} {$this->materno}");
@@ -30,12 +50,15 @@ class Persona extends Model
 
     public function getCiCompletoAttribute(): string
     {
+        if (empty($this->ci)) {
+            return 'S/CI';
+        }
         return $this->ci . ($this->complemento ? '-' . $this->complemento : '');
     }
 
     public function esSocioTitular(): bool
     {
-        return $this->tipo_persona === 'SOCIO_TITULAR' || $this->socio()->exists();
+        return $this->tipo_persona === 'SOCIO' || $this->socio()->exists();
     }
 
     public function esBeneficiario(): bool
@@ -73,6 +96,16 @@ class Persona extends Model
         return $this->hasOne(Instructor::class, 'persona_id');
     }
 
+    public function credenciales()
+    {
+        return $this->hasMany(Credencial::class, 'persona_id');
+    }
+
+    public function documentosRespaldo()
+    {
+        return $this->hasMany(DocumentoRespaldo::class, 'persona_id');
+    }
+
     public function inscripciones()
     {
         return $this->hasMany(Inscripcion::class, 'persona_id');
@@ -80,9 +113,8 @@ class Persona extends Model
 
     public function getTipoClienteAttribute(): string
     {
-        if ($this->socio) return 'SOCIO';
-        if ($this->beneficiario) return 'BENEFICIARIO';
+        if ($this->tipo_persona === 'SOCIO' || $this->socio) return 'SOCIO';
+        if ($this->tipo_persona === 'BENEFICIARIO' || $this->beneficiario) return 'BENEFICIARIO';
         return 'PARTICULAR';
     }
 }
-

@@ -1,76 +1,56 @@
-<div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-    <div class="flex items-center justify-between mb-4">
-        <div>
-            <span class="text-xs font-black uppercase tracking-wider text-[#FF0066]">Paso 1</span>
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white">Identificar Socio, Beneficiario o Particular</h3>
+<div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
+    <!-- Cabecera funcional del Paso 1 -->
+    <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+            @include('atoms.step-badge', ['number' => 1, 'active' => true])
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                Seleccionar Cliente(s)
+            </h3>
+            <template x-if="personasSeleccionadas.length > 0">
+                <span class="px-2 py-0.5 rounded-md bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-bold">
+                    <span x-text="personasSeleccionadas.length"></span>
+                    <span x-text="personasSeleccionadas.length === 1 ? 'persona' : 'personas'"></span>
+                </span>
+            </template>
         </div>
 
-        <button 
-            type="button" 
-            @click="abrirModalParticular = true"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition-colors"
-        >
-            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-            </svg>
-            <span>+ Nuevo Particular</span>
-        </button>
+        <div class="flex items-center gap-2">
+            <span class="hidden sm:inline text-[11px] text-slate-400 font-medium">F2 Buscar · Alt+N Particular</span>
+            <template x-if="personasSeleccionadas.length > 1">
+                <button 
+                    type="button" 
+                    @click="limpiarPersonasSeleccionadas()"
+                    class="text-[11px] font-bold text-rose-600 hover:underline"
+                >
+                    Limpiar lista
+                </button>
+            </template>
+        </div>
     </div>
 
-    <!-- Si ya seleccionó una persona -->
-    <template x-if="personaSeleccionada">
-        <div>
-            @include('molecules.selected-person-card')
-            <input type="hidden" name="persona_id" :value="personaSeleccionada.id">
-        </div>
-    </template>
+    <!-- Molécula: Buscador siempre visible para agregar de 1 a N personas -->
+    @include('molecules.person-search-box')
 
-    <!-- Si aún no ha seleccionado -->
-    <template x-if="!personaSeleccionada">
-        <div class="relative">
-            @include('molecules.search-input')
-
-            <!-- Dropdown de resultados predictivos -->
-            <div 
-                x-show="resultados.length > 0" 
-                @click.away="resultados = []"
-                class="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl"
-                x-cloak
-            >
-                <ul class="divide-y divide-slate-100 dark:divide-slate-800">
-                    <template x-for="item in resultados" :key="item.id">
-                        <li 
-                            @click="seleccionarPersona(item)"
-                            class="cursor-pointer p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors flex items-center justify-between"
-                        >
-                            <div class="flex items-center gap-3">
-                                <div class="h-9 w-9 rounded-lg bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 font-bold flex items-center justify-center text-sm">
-                                    <span x-text="item.nombre_completo.charAt(0)"></span>
-                                </div>
-                                <div>
-                                    <p class="text-sm font-bold text-slate-800 dark:text-white" x-text="item.nombre_completo"></p>
-                                    <p class="text-xs text-slate-500 dark:text-slate-400">
-                                        CI: <span class="font-mono" x-text="item.ci"></span>
-                                        <template x-if="item.grado">
-                                            <span> • Grado: <span x-text="item.grado"></span></span>
-                                        </template>
-                                    </p>
-                                </div>
-                            </div>
-
-                            <span 
-                                class="px-2 py-0.5 text-[11px] font-bold rounded-full uppercase"
-                                :class="{
-                                    'bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-300': item.tipo_persona === 'SOCIO',
-                                    'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300': item.tipo_persona === 'BENEFICIARIO',
-                                    'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300': item.tipo_persona === 'PARTICULAR'
-                                }"
-                                x-text="item.tipo_persona"
-                            ></span>
-                        </li>
+    <!-- Lista tabular compacta de clientes seleccionados (1 a N filas) -->
+    <template x-if="personasSeleccionadas.length > 0">
+        <div class="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table class="w-full text-left border-collapse">
+                <thead class="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase tracking-wider font-bold text-slate-500">
+                    <tr>
+                        <th class="px-3 py-1.5 w-8">#</th>
+                        <th class="px-3 py-1.5">Cliente</th>
+                        <th class="px-3 py-1.5">CI</th>
+                        <th class="px-3 py-1.5">Categoría</th>
+                        <th class="px-3 py-1.5">Estado Tarjeta</th>
+                        <th class="px-3 py-1.5 text-right">Quitar</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                    <template x-for="(p, idx) in personasSeleccionadas" :key="p.id">
+                        @include('molecules.selected-person-row')
                     </template>
-                </ul>
-            </div>
+                </tbody>
+            </table>
         </div>
     </template>
 </div>

@@ -7,9 +7,11 @@ use Illuminate\Support\Facades\Blade;
 use App\Modules\Cajas\Contracts\PersonaRepositoryInterface;
 use App\Modules\Cajas\Contracts\InscripcionRepositoryInterface;
 use App\Modules\Cajas\Contracts\HorarioCursoRepositoryInterface;
+use App\Modules\Cajas\Contracts\ComprobanteRepositoryInterface;
 use App\Modules\Cajas\Repositories\EloquentPersonaRepository;
 use App\Modules\Cajas\Repositories\EloquentInscripcionRepository;
 use App\Modules\Cajas\Repositories\EloquentHorarioCursoRepository;
+use App\Modules\Cajas\Repositories\EloquentComprobanteRepository;
 
 class CajasModuleServiceProvider extends ServiceProvider
 {
@@ -20,6 +22,7 @@ class CajasModuleServiceProvider extends ServiceProvider
         PersonaRepositoryInterface::class => EloquentPersonaRepository::class,
         InscripcionRepositoryInterface::class => EloquentInscripcionRepository::class,
         HorarioCursoRepositoryInterface::class => EloquentHorarioCursoRepository::class,
+        ComprobanteRepositoryInterface::class => EloquentComprobanteRepository::class,
     ];
 
     public function register(): void

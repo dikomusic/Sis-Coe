@@ -6,32 +6,25 @@ use Illuminate\Database\Eloquent\Model;
 
 class SocioTitular extends Model
 {
-    protected $table = 'socio_titular';
-    protected $primaryKey = 'id_titular';
+    protected $table = 'socios_titulares';
+    protected $primaryKey = 'id';
 
     protected $fillable = [
+        'persona_id',
         'boleta_pago',
         'codigo_cossmil',
-        'grado',
-        'arma_especialidad',
+        'grado_id',
+        'arma_id',
+        'destino_id',
         'situacion_actual',
-        'paterno',
-        'materno',
-        'nombres',
-        'ci',
-        'fecha_nacimiento',
-        'tipo_sangre',
-        'direccion',
-        'telf_cel',
-        'foto',
-        'destino',
         'fecha_alta_ejercito',
         'fecha_alta_coe',
         'estado_socio',
-        'persona_id',
-        'grado_id',
-        'arma_id',
-        'destino_id'
+    ];
+
+    protected $casts = [
+        'fecha_alta_ejercito' => 'date',
+        'fecha_alta_coe' => 'date',
     ];
 
     public function persona()
@@ -39,39 +32,72 @@ class SocioTitular extends Model
         return $this->belongsTo(Persona::class, 'persona_id');
     }
 
-    public function grado()
+    public function gradoRel()
     {
         return $this->belongsTo(Grado::class, 'grado_id');
     }
 
+    public function grado()
+    {
+        return $this->gradoRel();
+    }
+
+    public function gradoMilitar()
+    {
+        return $this->gradoRel();
+    }
+
+    public function armaRel()
+    {
+        return $this->belongsTo(ArmaEspecialidad::class, 'arma_id');
+    }
+
+    public function destinoRel()
+    {
+        return $this->belongsTo(Destino::class, 'destino_id');
+    }
+
     public function beneficiarios()
     {
-        return $this->hasMany(BeneficiarioTitular::class, 'id_titular', 'id_titular');
+        return $this->hasMany(BeneficiarioTitular::class, 'socio_titular_id', 'id');
     }
 
-    //para respaldo documentos
-    public function documentos()
-    {
-        return $this->morphMany(\App\Models\DocumentoRespaldo::class, 'documentable');
-    }
-
-    // En SocioTitular.php y BeneficiarioTitular.php
     public function credenciales()
     {
-        return $this->morphMany(Credencial::class, 'id', 'entidad_type', 'entidad_id');
+        return $this->hasMany(Credencial::class, 'persona_id', 'persona_id');
     }
 
-    //public function documentos()
-   // {
-   //     return $this->morphMany(DocumentoRespaldo::class, 'documentable');
-   // }
+    public function documentos()
+    {
+        return $this->hasMany(DocumentoRespaldo::class, 'persona_id', 'persona_id');
+    }
 
-    // SOLO FOTO COSSMIL
+    public function documentosRespaldos()
+    {
+        return $this->documentos();
+    }
+
     public function fotoCossmil()
     {
-        return $this->morphOne(DocumentoRespaldo::class, 'documentable')
-            ->where('tipo_documento', 'COSSMI');
+        return $this->hasOne(DocumentoRespaldo::class, 'persona_id', 'persona_id')
+            ->where('tipo_documento', 'COSSMIL');
     }
 
+    // Accessors transparentes delegados a Persona y catálogos normalizados (3FN)
+    public function getIdTitularAttribute(): int
+    {
+        return (int) $this->id;
+    }
 
+    public function getNombresAttribute(): ?string { return $this->persona?->nombres; }
+    public function getPaternoAttribute(): ?string { return $this->persona?->paterno; }
+    public function getMaternoAttribute(): ?string { return $this->persona?->materno; }
+    public function getCiAttribute(): ?string { return $this->persona?->ci; }
+    public function getFechaNacimientoAttribute() { return $this->persona?->fecha_nacimiento; }
+    public function getTipoSangreAttribute(): ?string { return $this->persona?->tipo_sangre; }
+    public function getDireccionAttribute(): ?string { return $this->persona?->direccion; }
+    public function getTelfCelAttribute(): ?string { return $this->persona?->telf_cel; }
+    public function getFotoAttribute(): ?string { return $this->persona?->foto; }
+    public function getArmaEspecialidadAttribute(): ?string { return $this->armaRel?->nombre; }
+    public function getDestinoAttribute(): ?string { return $this->destinoRel?->nombre; }
 }

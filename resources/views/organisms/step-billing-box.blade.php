@@ -1,189 +1,249 @@
-<div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
-    <div class="mb-4">
-        <span class="text-xs font-black uppercase tracking-wider text-[#FF0066]">Paso 3</span>
-        <h3 class="text-lg font-bold text-slate-900 dark:text-white">Facturación y Emisión de Tarjeta</h3>
+<div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+    <!-- Cabecera funcional Paso 3 -->
+    <div class="bg-slate-900 dark:bg-slate-950 px-4 py-3 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <span class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-white text-slate-900 text-xs font-black">3</span>
+            <div>
+                <h3 class="text-sm font-bold tracking-tight leading-none">Resumen y Cobro</h3>
+                <p class="text-[10px] text-slate-400 mt-0.5">Emisión de comprobante y tarjeta física</p>
+            </div>
+        </div>
+
+        <template x-if="asignaciones.length > 0">
+            <span class="px-2 py-0.5 rounded bg-white/15 text-white text-[11px] font-bold">
+                <span x-text="asignaciones.length"></span>
+                <span x-text="asignaciones.length === 1 ? 'turno' : 'turnos'"></span>
+            </span>
+        </template>
     </div>
 
-    <div class="space-y-4">
-        <!-- Selector de Tarifa y Fecha Inicio -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    Tarifa Aplicable <span class="text-rose-500">*</span>
-                </label>
-                <select 
-                    name="tarifa_id" 
-                    x-model="tarifaId" 
-                    @change="actualizarMontoTarifa()"
-                    required
-                    class="block w-full rounded-lg border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 sm:text-sm py-2.5 px-3 focus:border-[#FF0066] focus:ring-[#FF0066]"
-                >
-                    <option value="">-- Seleccionar Tarifa --</option>
-                    @foreach($tarifas as $tarifa)
-                        <option value="{{ $tarifa->id }}" data-costo="{{ $tarifa->costo }}">
-                            {{ $tarifa->nombre }} - Bs. {{ number_format($tarifa->costo, 2) }}
-                        </option>
-                    @endforeach
-                </select>
+    <div class="p-4 space-y-3.5">
+        <!-- Lista resumida de asignaciones listas para cobrar -->
+        <template x-if="asignaciones.length === 0">
+            <div class="p-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 text-center text-xs text-slate-400">
+                <template x-if="personasSeleccionadas.length === 0">
+                    <span>Paso 1: Seleccione uno o más clientes.</span>
+                </template>
+                <template x-if="personasSeleccionadas.length > 0">
+                    <span>Paso 2: Haga clic en uno o más turnos para asignar.</span>
+                </template>
             </div>
+        </template>
 
-            <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    Fecha de Inicio de Clases <span class="text-rose-500">*</span>
-                </label>
-                <input 
-                    type="date" 
-                    name="fecha_inicio" 
-                    x-model="fechaInicio"
-                    required
-                    class="block w-full rounded-lg border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 sm:text-sm py-2.5 px-3 focus:border-[#FF0066] focus:ring-[#FF0066]"
-                >
+        <template x-if="asignaciones.length > 0">
+            <div class="max-h-48 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
+                <template x-for="(asig, idx) in asignaciones" :key="asig.key">
+                    <div class="px-3 py-2 flex items-start justify-between gap-2 text-xs">
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-900 dark:text-white truncate" x-text="(idx + 1) + '. ' + asig.persona_nombre"></p>
+                            <p class="text-[11px] text-slate-600 dark:text-slate-300 truncate" x-text="asig.disciplina_nombre + ' · ' + asig.rango_horario"></p>
+                            <p class="text-[10px] text-slate-400 truncate" x-text="asig.tarifa_nombre + (asig.exonerado_vigente ? ' · Exonerado Bs.0' : (asig.es_credencial_coe ? ' · Ingreso con Credencial COE' : (asig.descuento_etiqueta ? ' · ' + asig.descuento_etiqueta : '')))"></p>
+                            <template x-if="asig.tarjeta_vigente">
+                                <button
+                                    type="button"
+                                    @click="toggleExoneracionAsignacion(idx)"
+                                    class="mt-1 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors"
+                                    :class="asig.exonerado_vigente
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300'"
+                                    x-text="asig.exonerado_vigente ? '✓ Exonerado por tarjeta vigente (quitar)' : 'Aviso: tiene tarjeta vigente (clic para exonerar)'"
+                                ></button>
+                            </template>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span 
+                                class="font-mono font-bold text-xs"
+                                :class="asig.importe_final === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'"
+                                x-text="'Bs.' + Number(asig.importe_final).toFixed(2)"
+                            ></span>
+                            <button type="button" @click="quitarAsignacion(idx)" class="text-slate-400 hover:text-rose-600 text-xs font-bold">✕</button>
+                        </div>
+                    </div>
+                </template>
             </div>
+        </template>
+
+        <!-- Fechas de Vigencia (Inicio + Vencimiento Validado) -->
+        <div class="space-y-1.5">
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                        Inicio Clases *
+                    </label>
+                    <input 
+                        type="date" 
+                        name="fecha_inicio" 
+                        x-model="fechaInicio"
+                        @change="actualizarFechaFinAutomatica()"
+                        required
+                        class="block w-full rounded-lg border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs font-semibold py-2 px-2.5 focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
+                    >
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-1">
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Vencimiento *
+                        </label>
+                        <template x-if="!fechasInvalidas && diasVigencia >= 0">
+                            <span class="text-[10px] font-bold text-slate-400" x-text="diasVigencia + ' días'"></span>
+                        </template>
+                    </div>
+                    <input 
+                        type="date" 
+                        name="fecha_fin" 
+                        x-model="fechaFin"
+                        :min="fechaInicio"
+                        required
+                        :class="fechasInvalidas ? 'border-rose-500 focus:border-rose-600 focus:ring-rose-500' : 'border-slate-300 dark:border-slate-700 focus:border-slate-900 focus:ring-slate-900'"
+                        class="block w-full rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs font-semibold py-2 px-2.5 focus:ring-1"
+                    >
+                </div>
+            </div>
+            <template x-if="fechasInvalidas">
+                <p class="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    La fecha de vencimiento no puede ser anterior al inicio de clases.
+                </p>
+            </template>
         </div>
 
-        <!-- Número de Factura / Recibo -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    N° Factura o Recibo Oficial <span class="text-rose-500">*</span>
+        <!-- Método de Pago en 1 clic (solo cuando hay monto > 0) -->
+        <div x-show="totalFinal > 0 || asignaciones.length === 0">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                Método de Pago *
+            </label>
+            <div class="grid grid-cols-2 gap-1.5">
+                <template x-for="m in [{id:'EFECTIVO', label:'Efectivo'}, {id:'QR', label:'QR'}]" :key="m.id">
+                    <button
+                        type="button"
+                        @click="metodoPago = m.id"
+                        class="py-1.5 px-2 rounded-lg text-xs font-bold border transition-colors"
+                        :class="metodoPago === m.id
+                            ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'"
+                        x-text="m.label"
+                    ></button>
+                </template>
+            </div>
+            <input type="hidden" name="metodo_pago" :value="totalFinal === 0 ? 'EXONERADO' : metodoPago">
+        </div>
+
+        <!-- N° Factura / Recibo Externo (vacío por defecto cuando se cobra dinero) -->
+        <div>
+            <div class="flex items-center justify-between mb-1">
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    N° Factura (Sistema Externo) / Recibo *
                 </label>
+                <button 
+                    type="button" 
+                    @click="usarReciboInterno()"
+                    class="text-[10px] font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white underline decoration-dotted"
+                >
+                    Usar recibo interno
+                </button>
+            </div>
+            <input 
+                type="text" 
+                name="numero_factura" 
+                x-ref="inputFactura"
+                x-model="numeroFactura"
+                @input="facturaAutoCompletada = false"
+                placeholder="Ingrese N° de factura (ej. 1005)"
+                required
+                class="block w-full rounded-lg border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-sm py-2 px-3 focus:border-slate-900 focus:ring-1 focus:ring-slate-900 uppercase font-mono font-bold"
+            >
+            <template x-if="asignaciones.length > 0 && totalFinal > 0 && !numeroFactura.trim()">
+                <p class="text-[10px] font-semibold text-amber-700 dark:text-amber-400 mt-1">
+                    Escriba el N° de factura del sistema externo para habilitar el cobro.
+                </p>
+            </template>
+        </div>
+
+        <!-- Descuento Oficial COE (solo Beneficiario o U.E.E.) -->
+        <div class="space-y-1.5">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Descuento Oficial
+            </label>
+            <div class="grid grid-cols-3 gap-1.5">
+                <template x-for="d in [{id:'NINGUNO', label:'Normal'}, {id:'BENEFICIARIO', label:'Beneficiario'}, {id:'UEE', label:'U.E.E.'}]" :key="d.id">
+                    <button
+                        type="button"
+                        @click="seleccionarTipoDescuento(d.id)"
+                        class="py-1.5 px-2 rounded-lg text-xs font-bold border transition-colors"
+                        :class="tipoDescuento === d.id
+                            ? (d.id === 'NINGUNO'
+                                ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900'
+                                : 'bg-emerald-600 text-white border-emerald-600')
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'"
+                        x-text="d.label"
+                    ></button>
+                </template>
+            </div>
+
+            <template x-if="tipoDescuento !== 'NINGUNO'">
                 <input 
                     type="text" 
-                    name="numero_factura" 
-                    x-model="numeroFactura"
-                    required
-                    class="block w-full rounded-lg border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 sm:text-sm py-2.5 px-3 focus:border-[#FF0066] focus:ring-[#FF0066] uppercase font-mono font-bold"
+                    x-model="respaldoDescuento" 
+                    @input="recalcularTodasAsignaciones()"
+                    :placeholder="tipoDescuento === 'UEE' ? 'Respaldo U.E.E. / N° Carnet (opcional)' : 'Respaldo Beneficiario / Credencial (opcional)'"
+                    class="block w-full rounded-lg border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 text-xs py-1.5 px-2.5"
                 >
-            </div>
+            </template>
 
-            <div>
-                <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-                    Descuento Especial (%)
-                </label>
-                <input 
-                    type="number" 
-                    name="descuento_porcentaje" 
-                    x-model="descuentoPorcentaje"
-                    @input="recalcularTotales()"
-                    min="0" 
-                    max="100" 
-                    step="5"
-                    class="block w-full rounded-lg border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 sm:text-sm py-2.5 px-3 focus:border-[#FF0066] focus:ring-[#FF0066]"
-                >
+            <template x-if="tipoDescuento === 'UEE' && cantidadSinTarifaUee > 0">
+                <p class="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                    <span x-text="cantidadSinTarifaUee"></span> turno(s) no tienen tarifa U.E.E. en el tarifario oficial y mantienen su precio normal.
+                </p>
+            </template>
+        </div>
+
+        <!-- Campos ocultos para envío directo cuando hay exactamente 1 asignación -->
+        <input type="hidden" name="persona_id" :value="primeraAsignacion ? primeraAsignacion.persona_id : ''">
+        <input type="hidden" name="horario_curso_id" :value="primeraAsignacion ? primeraAsignacion.horario_curso_id : ''">
+        <input type="hidden" name="tarifa_id" :value="primeraAsignacion ? primeraAsignacion.tarifa_id : ''">
+        <input type="hidden" name="importe_base" :value="primeraAsignacion ? primeraAsignacion.importe_base : 0">
+        <input type="hidden" name="descuento_porcentaje" :value="primeraAsignacion ? primeraAsignacion.descuento_porcentaje : 0">
+        <input type="hidden" name="motivo_descuento" :value="primeraAsignacion ? primeraAsignacion.motivo_descuento : ''">
+        <input type="hidden" name="autorizacion_descuento" :value="primeraAsignacion ? primeraAsignacion.autorizacion_descuento : ''">
+        <input type="hidden" name="importe_final" :value="primeraAsignacion ? primeraAsignacion.importe_final : 0">
+        <input type="hidden" name="tipo_beneficio" :value="primeraAsignacion ? primeraAsignacion.tipo_beneficio : 'NINGUNO'">
+
+        <!-- Totales -->
+        <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-3 space-y-1">
+            <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>Subtotal Base:</span>
+                <span class="font-mono font-semibold text-slate-700 dark:text-slate-300" x-text="'Bs. ' + totalBase.toFixed(2)"></span>
+            </div>
+            <template x-if="totalDescuentos > 0">
+                <div class="flex items-center justify-between text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                    <span>Descuentos / Tarjetas Vigentes:</span>
+                    <span class="font-mono" x-text="'- Bs. ' + totalDescuentos.toFixed(2)"></span>
+                </div>
+            </template>
+            <div class="border-t border-slate-200 dark:border-slate-700 pt-1.5 flex items-center justify-between">
+                <span class="font-bold text-slate-900 dark:text-white text-sm">Total a Cobrar:</span>
+                <span 
+                    class="text-2xl font-black font-mono"
+                    :class="totalFinal === 0 && asignaciones.length > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'"
+                    x-text="'Bs. ' + totalFinal.toFixed(2)"
+                ></span>
             </div>
         </div>
 
-        <!-- Campos de Justificación si hay descuento -->
-        <template x-if="descuentoPorcentaje > 0">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
-                <div>
-                    <label class="block text-xs font-bold text-amber-900 dark:text-amber-300 uppercase mb-1">
-                        Motivo del Descuento <span class="text-rose-500">*</span>
-                    </label>
-                    <input 
-                        type="text" 
-                        name="motivo_descuento" 
-                        x-model="motivoDescuento" 
-                        placeholder="Ej. Beca deportiva, Hijo de Socio, Convenio militar"
-                        class="block w-full rounded-lg border-amber-300 dark:border-amber-700 sm:text-sm py-2 px-3"
-                    >
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-amber-900 dark:text-amber-300 uppercase mb-1">
-                        Autorizado Por / Hoja de Ruta
-                    </label>
-                    <input 
-                        type="text" 
-                        name="autorizacion_descuento" 
-                        x-model="autorizacionDescuento" 
-                        placeholder="Ej. Dir. Gral. COE / HR-124/2026"
-                        class="block w-full rounded-lg border-amber-300 dark:border-amber-700 sm:text-sm py-2 px-3"
-                    >
-                </div>
-            </div>
-        </template>
-
-        <!-- Alerta y Toggle de Exoneración por Tarjeta Física Vigente (Regla COE) -->
-        <template x-if="personaSeleccionada?.tarjeta_activa">
-            <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/60 flex items-center justify-between gap-3">
-                <label class="flex items-center gap-2.5 cursor-pointer">
-                    <input 
-                        type="checkbox" 
-                        x-model="tarjetaVigenteExonerada" 
-                        @change="toggleExoneracionTarjetaVigente()" 
-                        class="rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500 h-4 w-4"
-                    >
-                    <div>
-                        <span class="text-xs font-bold text-emerald-900 dark:text-emerald-200">
-                            Tarjeta Físicamente Vigente (N° <span class="font-mono font-black" x-text="personaSeleccionada.tarjeta_codigo"></span>).
-                        </span>
-                        <span class="block text-[11px] text-emerald-700 dark:text-emerald-300">
-                            Regla COE: Exonerar cobro de renovación a Bs. 0.00 mientras siga vigente.
-                        </span>
-                    </div>
-                </label>
-                <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-emerald-200 dark:bg-emerald-800 text-emerald-900 dark:text-emerald-100">
-                    Regla COE
-                </span>
-            </div>
-        </template>
-
-        <!-- Hidden inputs con valores finales -->
-        <input type="hidden" name="importe_base" :value="importeBase">
-        <input type="hidden" name="importe_final" :value="importeFinal">
-        <input type="hidden" name="tipo_beneficio" :value="tipoBeneficio">
-
-        <!-- Molécula de Desglose de Pago -->
-        @include('molecules.invoice-summary-row')
-
-        <!-- Botones de Acción: POS Rápido Individual y por Lote Familiar -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <!-- Botón 1: Agregar a la Cuenta Familiar / Lote -->
-            <button 
-                type="button" 
-                @click="agregarAlCarrito()"
-                :disabled="!itemValidoParaCarrito"
-                class="w-full py-3.5 px-4 rounded-xl font-black text-xs shadow-md transition-all flex items-center justify-center gap-2 border active:scale-[0.99]"
-                :class="itemValidoParaCarrito 
-                    ? 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900 cursor-pointer shadow-slate-900/20' 
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 cursor-not-allowed shadow-none'"
-            >
-                <svg class="h-4 w-4 text-[#EDD00A]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                <span>+ Agregar a Lote Familiar / Cola</span>
-            </button>
-
-            <!-- Botón 2: Cobro Directo Inmediato (1 solo alumno) -->
-            <button 
-                type="submit" 
-                :disabled="!formularioValido"
-                class="w-full py-3.5 px-4 rounded-xl font-black text-white text-xs shadow-md transition-all flex items-center justify-center gap-2 active:scale-[0.99]"
-                :class="formularioValido 
-                    ? 'bg-[#FF0066] hover:bg-[#E6005C] shadow-[#FF0066]/30 cursor-pointer' 
-                    : 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed shadow-none'"
-            >
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
-                <span>Emitir Cobro Directo (1 Alumno)</span>
-            </button>
-        </div>
-
-        <!-- Indicador de pasos pendientes para el cajero (UX) -->
-        <template x-if="!formularioValido">
-            <div class="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
-                <svg class="h-4 w-4 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span>
-                    <strong>Para habilitar el cobro:</strong>
-                    <template x-if="!personaSeleccionada"> Seleccione una persona en el Paso 1.</template>
-                    <template x-if="personaSeleccionada && !horarioSeleccionado"> Seleccione un turno disponible en el Paso 2.</template>
-                    <template x-if="personaSeleccionada && horarioSeleccionado && !tarifaId"> Seleccione una tarifa en el Paso 3.</template>
-                    <template x-if="personaSeleccionada && horarioSeleccionado && tarifaId && !numeroFactura.trim()"> Ingrese el N° de Factura/Recibo.</template>
-                </span>
-            </div>
-        </template>
+        <!-- Botón Único de Cobro / Emisión (1 o N inscripciones) -->
+        <button 
+            type="submit" 
+            :disabled="!puedeCobrar || cobrandoLote"
+            class="w-full py-3 px-4 rounded-lg font-bold text-white text-sm shadow transition-all flex items-center justify-center gap-2"
+            :class="!puedeCobrar || cobrandoLote
+                ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed shadow-none' 
+                : (totalFinal === 0 
+                    ? 'bg-emerald-600 hover:bg-emerald-700 cursor-pointer' 
+                    : 'bg-[#FF0066] hover:bg-[#E6005C] cursor-pointer')"
+        >
+            <template x-if="cobrandoLote">
+                @include('atoms.spinner', ['size' => 'sm', 'color' => 'white'])
+            </template>
+            <span x-text="textoBotonCobro"></span>
+        </button>
     </div>
 </div>

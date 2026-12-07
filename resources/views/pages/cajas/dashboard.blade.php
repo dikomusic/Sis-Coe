@@ -126,66 +126,105 @@
                     <button 
                         type="button" 
                         @click="ejecutarBusqueda()"
-                        class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors"
                     >
                         Buscar
                     </button>
                 </div>
             </div>
-
-            <!-- Botón de Escáner QR de Cámara -->
-            <button 
-                type="button" 
-                @click="abrirEscanerQr()"
-                class="px-3 py-2.5 rounded-xl text-xs font-bold bg-[#FF0066]/10 text-[#FF0066] hover:bg-[#FF0066]/20 border border-[#FF0066]/30 flex items-center gap-1.5 shrink-0 transition-colors"
-                title="Escanear con cámara"
-            >
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
-                </svg>
-                <span>Escanear QR</span>
-            </button>
         </div>
 
-        <!-- Ficha de Resultado de Búsqueda -->
+        <!-- Ficha de Resultado de Búsqueda con Perfil Activo / Inactivo -->
         <template x-if="personaEncontrada">
-            <div class="rounded-xl border-2 border-[#FF0066] bg-[#FF0066]/5 dark:bg-[#FF0066]/10 p-3 transition-all space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5 truncate">
-                        <div class="h-9 w-9 rounded-lg bg-[#FF0066] flex items-center justify-center text-white font-black text-sm shrink-0">
+            <div 
+                class="rounded-xl border-2 p-3.5 transition-all space-y-2.5 shadow-sm"
+                :class="personaEncontrada.esta_activo 
+                    ? 'border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20' 
+                    : 'border-[#FF0066] bg-[#FF0066]/5 dark:bg-[#FF0066]/10'"
+            >
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-2.5">
+                        <div 
+                            class="h-10 w-10 rounded-xl flex items-center justify-center text-white font-black text-sm shrink-0 shadow-sm"
+                            :class="personaEncontrada.esta_activo ? 'bg-emerald-600' : 'bg-[#FF0066]'"
+                        >
                             <span x-text="personaEncontrada.nombre_completo.charAt(0)"></span>
                         </div>
-                        <div class="truncate">
-                            <div class="flex items-center gap-2">
-                                <h4 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white truncate" x-text="personaEncontrada.nombre_completo"></h4>
+                        <div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <h4 class="font-bold text-xs sm:text-sm text-slate-900 dark:text-white" x-text="personaEncontrada.nombre_completo"></h4>
+                                
+                                <!-- Tipo de Persona -->
                                 <span 
-                                    class="px-1.5 py-0.2 text-[9px] font-bold rounded uppercase"
+                                    class="px-1.5 py-0.5 text-[9px] font-bold rounded uppercase"
                                     :class="{
-                                        'bg-[#FF0066]/20 text-[#FF0066]': personaEncontrada.tipo_persona === 'SOCIO',
+                                        'bg-blue-100 text-blue-800': personaEncontrada.tipo_persona === 'SOCIO',
                                         'bg-emerald-100 text-emerald-800': personaEncontrada.tipo_persona === 'BENEFICIARIO',
                                         'bg-amber-100 text-amber-800': personaEncontrada.tipo_persona === 'PARTICULAR'
                                     }"
                                     x-text="personaEncontrada.tipo_persona"
                                 ></span>
+
+                                <!-- Estado de Perfil: ACTIVO (Gratis) vs INACTIVO (Cobro) -->
+                                <template x-if="personaEncontrada.esta_activo">
+                                    <span class="px-2 py-0.5 text-[9px] font-black rounded-full uppercase bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-900/60 dark:text-emerald-200">
+                                        Activo (Tarjeta Vigente)
+                                    </span>
+                                </template>
+                                <template x-if="!personaEncontrada.esta_activo">
+                                    <span class="px-2 py-0.5 text-[9px] font-black rounded-full uppercase bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-900/60 dark:text-rose-200">
+                                        Inactivo (Requiere Cobro)
+                                    </span>
+                                </template>
                             </div>
-                            <p class="text-[11px] text-slate-500">
+
+                            <p class="text-[11px] text-slate-500 mt-0.5">
                                 CI: <span class="font-mono font-bold" x-text="personaEncontrada.ci"></span>
                                 <template x-if="personaEncontrada.ultima_disciplina">
-                                    <span> • Curso: <strong class="text-[#FF0066]" x-text="personaEncontrada.ultima_disciplina"></strong></span>
+                                    <span> • Último curso: <strong class="text-slate-700 dark:text-slate-200" x-text="personaEncontrada.ultima_disciplina"></strong></span>
                                 </template>
                             </p>
+
+                            <!-- Indicador de Renovación Gratuita vs Cobro -->
+                            <template x-if="personaEncontrada.esta_activo">
+                                <p class="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold mt-1">
+                                    Tarjeta N° <span class="font-mono font-bold" x-text="personaEncontrada.tarjeta_codigo"></span> vigente hasta <span x-text="personaEncontrada.tarjeta_vence"></span>. 
+                                    <strong>Corresponde tarjeta GRATIS (Bs. 0.00).</strong>
+                                </p>
+                            </template>
+                            <template x-if="!personaEncontrada.esta_activo">
+                                <p class="text-[11px] text-rose-700 dark:text-rose-300 font-semibold mt-1">
+                                    Membresía no activa o vencida. <strong>Corresponde cobrar inscripción / renovación.</strong>
+                                </p>
+                            </template>
                         </div>
                     </div>
 
-                    <a 
-                        :href="'{{ route('cajas.ventanilla') }}?persona_id=' + personaEncontrada.id"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FF0066] hover:bg-[#E6005C] text-white font-bold text-xs shrink-0 shadow-sm"
-                    >
-                        <span>Cobrar</span>
-                        <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
-                        </svg>
-                    </a>
+                    <!-- Botón Dinámico: Renovar Gratis vs Cobrar -->
+                    <div class="shrink-0 flex items-center justify-end">
+                        <template x-if="personaEncontrada.esta_activo">
+                            <a 
+                                :href="'{{ route('cajas.ventanilla') }}?persona_id=' + personaEncontrada.id"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md shadow-emerald-600/20 transition-all active:scale-95"
+                            >
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span>Renovar Tarjeta Gratis (Bs. 0.00)</span>
+                            </a>
+                        </template>
+                        <template x-if="!personaEncontrada.esta_activo">
+                            <a 
+                                :href="'{{ route('cajas.ventanilla') }}?persona_id=' + personaEncontrada.id"
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF0066] hover:bg-[#E6005C] text-white font-black text-xs shadow-md shadow-[#FF0066]/20 transition-all active:scale-95"
+                            >
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                                </svg>
+                                <span>Cobrar Renovación</span>
+                            </a>
+                        </template>
+                    </div>
                 </div>
             </div>
         </template>
@@ -465,34 +504,9 @@
             </div>
         </div>
     </div>
-
-    <!-- Modal de Escáner QR de Cámara -->
-    <div 
-        x-show="modalEscanerQr" 
-        class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4"
-        x-cloak
-    >
-        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xs w-full p-4 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-3">
-            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                <h3 class="font-bold text-xs text-slate-900 dark:text-white uppercase tracking-wider">Escanear Tarjeta COE</h3>
-                <button type="button" @click="cerrarEscanerQr()" class="text-slate-400 hover:text-slate-600">
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-
-            <div class="relative w-full aspect-square bg-slate-950 rounded-xl overflow-hidden border-2 border-dashed border-[#FF0066]">
-                <div id="qr-reader-container" class="w-full h-full"></div>
-            </div>
-
-            <p class="text-[11px] text-slate-400 text-center">Apunte al QR reverso de la tarjeta.</p>
-        </div>
-    </div>
 </div>
 
 <!-- Scripts de Búsqueda y Filtros Reactivos -->
-<script src="https://unpkg.com/html5-qrcode"></script>
 <script>
 function dashboardCajaApp() {
     return {
@@ -514,9 +528,6 @@ function dashboardCajaApp() {
             telefono: '',
             email: ''
         },
-
-        modalEscanerQr: false,
-        html5QrCodeScanner: null,
 
         init() {},
 
@@ -556,39 +567,6 @@ function dashboardCajaApp() {
             } finally {
                 this.buscando = false;
             }
-        },
-
-        abrirEscanerQr() {
-            this.modalEscanerQr = true;
-            this.$nextTick(() => {
-                this.iniciarCamara();
-            });
-        },
-
-        cerrarEscanerQr() {
-            if (this.html5QrCodeScanner) {
-                this.html5QrCodeScanner.stop().then(() => {
-                    this.html5QrCodeScanner.clear();
-                }).catch(() => {});
-            }
-            this.modalEscanerQr = false;
-        },
-
-        iniciarCamara() {
-            const qrContainer = document.getElementById('qr-reader-container');
-            if (!qrContainer) return;
-
-            this.html5QrCodeScanner = new Html5Qrcode("qr-reader-container");
-            this.html5QrCodeScanner.start(
-                { facingMode: "environment" },
-                { fps: 10, qrbox: { width: 180, height: 180 } },
-                (decodedText) => {
-                    this.criterioBusqueda = decodedText;
-                    this.cerrarEscanerQr();
-                    this.ejecutarBusqueda();
-                },
-                () => {}
-            ).catch(() => {});
         },
 
         async guardarNuevoParticular() {

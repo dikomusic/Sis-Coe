@@ -9,12 +9,11 @@ class DocumentoRespaldo extends Model
     protected $table = 'documentos_respaldo';
 
     protected $fillable = [
-        'documentable_id',
-        'documentable_type',
+        'persona_id',
         'tipo_documento',
         'ruta_archivo',
         'descripcion',
-        'creado_por'
+        'creado_por',
     ];
 
     protected $casts = [
@@ -22,13 +21,11 @@ class DocumentoRespaldo extends Model
         'updated_at' => 'datetime',
     ];
 
-    // Relación polimórfica
-    public function documentable()
+    public function persona()
     {
-        return $this->morphTo();
+        return $this->belongsTo(Persona::class, 'persona_id');
     }
 
-    // Opcional: quién subió el documento
     public function creador()
     {
         return $this->belongsTo(User::class, 'creado_por');

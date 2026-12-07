@@ -40,7 +40,8 @@ class TarjetaInscripcion extends Model
 
     public function esValida(): bool
     {
-        return $this->estado === 'ACTIVA' && ($this->fecha_vencimiento === null || $this->fecha_vencimiento->isFuture() || $this->fecha_vencimiento->isToday());
+        return in_array($this->estado, ['ACTIVA', 'HABILITADA']) && 
+               ($this->fecha_vencimiento === null || $this->fecha_vencimiento->isFuture() || $this->fecha_vencimiento->isToday());
     }
 
     public function diasRestantes(): int

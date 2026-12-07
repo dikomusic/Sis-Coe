@@ -7,14 +7,20 @@ use App\Modules\Cajas\Contracts\PersonaRepositoryInterface;
 use App\Modules\Cajas\Contracts\InscripcionRepositoryInterface;
 use App\Modules\Cajas\Contracts\HorarioCursoRepositoryInterface;
 use App\Modules\Cajas\Services\InscripcionService;
+use App\Modules\Cajas\Services\ClienteVentanillaService;
+use App\Modules\Cajas\Services\OfertaCursosService;
 use App\Modules\Cajas\Services\TarjetaQrService;
 use App\Modules\Cajas\Services\ReprogramacionService;
+use App\Modules\Cajas\Services\HistorialCobrosService;
 use App\Modules\Cajas\DTOs\CrearInscripcionDTO;
+use App\Modules\Cajas\DTOs\FiltroHistorialDTO;
 use App\Modules\Cajas\DTOs\RegistrarParticularDTO;
 use App\Modules\Cajas\DTOs\GuardarReprogramacionDTO;
 use App\Modules\Cajas\Http\Requests\GuardarInscripcionRequest;
 use App\Modules\Cajas\Http\Requests\RegistrarParticularRequest;
 use App\Modules\Cajas\Http\Requests\GuardarReprogramacionRequest;
+use App\Modules\Cajas\Http\Requests\CorregirComprobanteRequest;
+use App\Modules\Cajas\Http\Requests\AnularComprobanteRequest;
 use App\Models\Inscripcion;
 use App\Models\Persona;
 use App\Models\TarjetaInscripcion;
@@ -22,6 +28,8 @@ use App\Models\Tarifa;
 use App\Models\HorarioCurso;
 use App\Models\Disciplina;
 use App\Models\Reprogramacion;
+use App\Models\ComprobantePago;
+use App\Models\ComprobanteDetalle;
 use App\Models\PagoFactura;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -39,8 +47,11 @@ class CajaController extends Controller
         protected InscripcionRepositoryInterface $inscripcionRepo,
         protected HorarioCursoRepositoryInterface $horarioRepo,
         protected InscripcionService $inscripcionService,
+        protected ClienteVentanillaService $clienteVentanillaService,
+        protected OfertaCursosService $ofertaCursosService,
         protected TarjetaQrService $qrService,
-        protected ReprogramacionService $reprogramacionService
+        protected ReprogramacionService $reprogramacionService,
+        protected HistorialCobrosService $historialCobrosService
     ) {}
 
     /**
@@ -51,15 +62,15 @@ class CajaController extends Controller
         $hoy = now()->toDateString();
 
         $stats = [
-            'total_recaudado_hoy' => (float) (PagoFactura::whereDate('created_at', $hoy)->sum('importe_final') ?? 0),
+            'total_recaudado_hoy' => (float) (ComprobantePago::whereDate('fecha_pago', $hoy)->where('estado', 'EMITIDO')->sum('total_cobrado') ?? 0),
             'inscripciones_hoy' => Inscripcion::whereDate('created_at', $hoy)->count(),
-            'descuentos_hoy' => (float) (PagoFactura::whereDate('created_at', $hoy)->sum('monto_descuento') ?? 0),
+            'descuentos_hoy' => (float) (ComprobanteDetalle::whereDate('created_at', $hoy)->sum('monto_descuento') ?? 0),
             'cajero_nombre' => auth()->user()->name ?? 'Cajero COE',
         ];
 
-        // Monitor de cupos en vivo: Cursos con sus aforos calculados
+        // Monitor de cupos en vivo: Cursos con sus aforos calculados (NDB)
         $horariosCursos = HorarioCurso::where('activo', true)
-            ->with(['disciplina', 'instructor.persona'])
+            ->with(['disciplina', 'ambiente', 'nivel', 'instructores.persona'])
             ->withCount('inscripcionesActivas')
             ->get()
             ->map(function ($h) {
@@ -72,9 +83,11 @@ class CajaController extends Controller
                     'id' => $h->id,
                     'disciplina_id' => $h->disciplina_id,
                     'disciplina' => $h->disciplina?->nombre ?? 'N/A',
+                    'ambiente' => $h->ambiente?->nombre,
+                    'nivel' => $h->nivel?->nombre,
                     'rango_horario' => substr($h->hora_inicio, 0, 5) . ' - ' . substr($h->hora_fin, 0, 5),
-                    'dias' => $h->dias_semana ?? $h->dias,
-                    'instructor' => $h->instructor?->persona ? $h->instructor->persona->nombre_completo : ($h->instructor?->especialidad ?? 'COE'),
+                    'dias' => $h->dias_resumen,
+                    'instructor' => $h->nombre_instructores,
                     'capacidad' => $capacidad,
                     'ocupados' => $ocupados,
                     'disponibles' => $disponibles,
@@ -99,81 +112,29 @@ class CajaController extends Controller
     }
 
     /**
-     * Ventanilla principal de inscripción (Proceso guiado)
+     * Ventanilla principal de inscripción (POS Rápido de Pantalla Única)
      */
     public function ventanilla(Request $request): View
     {
-        $disciplinas = Cache::remember('ventanilla_disciplinas', 300, function () {
-            return Disciplina::where('activo', true)->get();
-        });
+        $oferta = $this->ofertaCursosService->obtenerOfertaVentanilla();
 
-        $tarifas = Cache::remember('ventanilla_tarifas', 300, function () {
-            return Tarifa::where('activo', true)->with('modalidad')->get();
-        });
-
-        // Pre-cargar horarios con aforos para respuesta instantánea (0ms) en ventanilla
-        $horarios = HorarioCurso::where('activo', true)
-            ->with(['instructor.persona', 'modalidad'])
-            ->withCount('inscripcionesActivas')
-            ->get();
-
-        $horariosPorDisciplina = $horarios->groupBy('disciplina_id')->map(function ($items) {
-            return $items->map(function ($h) {
-                $nombreInstructor = 'Sin Asignar';
-                if ($h->instructor) {
-                    $nombreInstructor = $h->instructor->persona 
-                        ? $h->instructor->persona->nombre_completo 
-                        : ($h->instructor->especialidad ?? 'Instructor COE');
-                }
-                return [
-                    'id' => $h->id,
-                    'dias' => $h->dias_semana ?? $h->dias,
-                    'hora_inicio' => substr($h->hora_inicio, 0, 5),
-                    'hora_fin' => substr($h->hora_fin, 0, 5),
-                    'rango_horario' => substr($h->hora_inicio, 0, 5) . ' - ' . substr($h->hora_fin, 0, 5),
-                    'instructor' => $nombreInstructor,
-                    'modalidad' => $h->modalidad ? $h->modalidad->nombre : 'Regular',
-                    'cupo_maximo' => (int) $h->capacidad_maxima,
-                    'cupo_actual' => (int) $h->inscripciones_activas_count,
-                    'cupos_disponibles' => max(0, (int) $h->capacidad_maxima - (int) $h->inscripciones_activas_count),
-                ];
-            });
-        });
-
-        $ultimoPagoId = PagoFactura::max('id') ?? 0;
+        $ultimoPagoId = ComprobantePago::max('id') ?? 0;
         $numeroFacturaSugerido = 'REC-' . date('Ymd') . '-' . str_pad($ultimoPagoId + 1, 4, '0', STR_PAD_LEFT);
 
-        // Preselección opcional desde Dashboard u otros accesos
-        $personaPreseleccionada = null;
-        if ($request->filled('persona_id')) {
-            $p = Persona::with(['socioTitular.grado', 'beneficiarioTitular', 'particular'])->find($request->get('persona_id'));
-            if ($p) {
-                $ultimaInscripcion = $p->inscripciones()->with(['horarioCurso.disciplina', 'tarifa'])->latest('id')->first();
-                $personaPreseleccionada = [
-                    'id' => $p->id,
-                    'nombre_completo' => $p->nombre_completo,
-                    'ci' => $p->ci_completo,
-                    'tipo_persona' => $p->tipo_persona,
-                    'grado' => $p->socioTitular?->grado?->descripcion ?? null,
-                    'es_socio' => $p->esSocioTitular(),
-                    'es_beneficiario' => $p->esBeneficiario(),
-                    'ultimo_curso' => $ultimaInscripcion ? [
-                        'disciplina_id' => $ultimaInscripcion->horarioCurso?->disciplina_id,
-                        'disciplina_nombre' => $ultimaInscripcion->horarioCurso?->disciplina?->nombre,
-                        'horario_id' => $ultimaInscripcion->horario_curso_id,
-                        'tarifa_id' => $ultimaInscripcion->tarifa_id,
-                    ] : null,
-                ];
-            }
-        }
+        $personaPreseleccionada = $this->clienteVentanillaService->resolverPreseleccion(
+            $request->filled('persona_id') ? (int) $request->get('persona_id') : null,
+            $request->filled('search') ? (string) $request->get('search') : null
+        );
 
-        return view('pages.cajas.ventanilla', compact(
-            'disciplinas', 
-            'tarifas', 
-            'horariosPorDisciplina', 
-            'numeroFacturaSugerido',
-            'personaPreseleccionada'
-        ));
+        return view('pages.cajas.ventanilla', [
+            'disciplinas' => $oferta['disciplinas'],
+            'horariosTodos' => $oferta['horarios'],
+            'horasDisponibles' => $oferta['horasDisponibles'],
+            'tarifasData' => $oferta['tarifas'],
+            'temporadaActiva' => $oferta['temporadaActiva'],
+            'numeroFacturaSugerido' => $numeroFacturaSugerido,
+            'personaPreseleccionada' => $personaPreseleccionada,
+        ]);
     }
 
     /**
@@ -181,42 +142,10 @@ class CajaController extends Controller
      */
     public function buscarPersona(Request $request): JsonResponse
     {
-        $termino = trim($request->get('q', ''));
-        if (strlen($termino) < 2) {
-            return response()->json([]);
-        }
-
-        $personas = $this->personaRepo->buscarPorCiONombre($termino, 15);
-
-        $resultado = $personas->map(function ($p) {
-            $ultimaInscripcion = $p->inscripciones()->with(['tarjeta', 'horarioCurso.disciplina'])->latest('id')->first();
-            $tarjeta = $ultimaInscripcion?->tarjeta;
-
-            return [
-                'id' => $p->id,
-                'nombre_completo' => $p->nombre_completo,
-                'ci' => $p->ci_completo,
-                'tipo_persona' => $p->tipo_persona,
-                'grado' => $p->socioTitular?->grado?->descripcion ?? null,
-                'telefono' => $p->telefono,
-                'email' => $p->email,
-                'es_socio' => $p->esSocioTitular(),
-                'es_beneficiario' => $p->esBeneficiario(),
-                'ultima_disciplina' => $ultimaInscripcion?->horarioCurso?->disciplina?->nombre ?? null,
-                'ultimo_curso' => $ultimaInscripcion ? [
-                    'disciplina_id' => $ultimaInscripcion->horarioCurso?->disciplina_id,
-                    'disciplina_nombre' => $ultimaInscripcion->horarioCurso?->disciplina?->nombre,
-                    'horario_id' => $ultimaInscripcion->horario_curso_id,
-                    'tarifa_id' => $ultimaInscripcion->tarifa_id,
-                ] : null,
-                'tarjeta_codigo' => $tarjeta?->codigo_tarjeta ?? null,
-                'tarjeta_id' => $tarjeta?->id,
-                'tarjeta_activa' => $tarjeta ? $tarjeta->esValida() : false,
-                'tarjeta_vence' => $tarjeta?->fecha_vencimiento ? $tarjeta->fecha_vencimiento->format('d/m/Y') : null,
-                'dias_restantes' => $tarjeta ? $tarjeta->diasRestantes() : 0,
-                'asistencias_restantes' => $tarjeta ? max(0, $tarjeta->asistencias_permitidas - $tarjeta->asistencias_utilizadas) : 0,
-            ];
-        });
+        $resultado = $this->clienteVentanillaService->buscarClientes(
+            (string) $request->get('q', ''),
+            15
+        );
 
         return response()->json($resultado);
     }
@@ -226,31 +155,9 @@ class CajaController extends Controller
      */
     public function obtenerHorariosPorDisciplina(int $disciplinaId): JsonResponse
     {
-        $horarios = $this->horarioRepo->obtenerPorDisciplina($disciplinaId);
-
-        $resultado = $horarios->map(function ($h) {
-            $nombreInstructor = 'Sin Asignar';
-            if ($h->instructor) {
-                $nombreInstructor = $h->instructor->persona 
-                    ? $h->instructor->persona->nombre_completo 
-                    : ($h->instructor->especialidad ?? 'Instructor COE');
-            }
-
-            return [
-                'id' => $h->id,
-                'dias' => $h->dias_semana ?? $h->dias,
-                'hora_inicio' => substr($h->hora_inicio, 0, 5),
-                'hora_fin' => substr($h->hora_fin, 0, 5),
-                'rango_horario' => substr($h->hora_inicio, 0, 5) . ' - ' . substr($h->hora_fin, 0, 5),
-                'instructor' => $nombreInstructor,
-                'modalidad' => $h->modalidad ? $h->modalidad->nombre : 'Regular',
-                'cupo_maximo' => $h->cupo_maximo,
-                'cupo_actual' => $h->cupo_actual,
-                'cupos_disponibles' => $h->cupos_disponibles,
-            ];
-        });
-
-        return response()->json($resultado);
+        return response()->json(
+            $this->ofertaCursosService->obtenerHorariosPorDisciplina($disciplinaId)
+        );
     }
 
     /**
@@ -260,18 +167,12 @@ class CajaController extends Controller
     {
         try {
             $dto = RegistrarParticularDTO::fromRequest($request->validated());
-            $persona = $this->personaRepo->crearParticular($dto);
+            $personaData = $this->clienteVentanillaService->registrarParticularRapido($dto);
 
             return response()->json([
                 'success' => true,
                 'message' => 'Particular registrado con éxito.',
-                'persona' => [
-                    'id' => $persona->id,
-                    'nombre_completo' => $persona->nombre_completo,
-                    'ci' => $persona->ci_completo,
-                    'tipo_persona' => 'PARTICULAR',
-                    'telefono' => $persona->telefono,
-                ]
+                'persona' => $personaData,
             ], 201);
         } catch (Exception $e) {
             return response()->json([
@@ -310,7 +211,12 @@ class CajaController extends Controller
     public function guardarLoteInscripciones(Request $request): JsonResponse
     {
         $items = $request->input('items', []);
-        $numeroFactura = trim($request->input('numero_factura', ''));
+        $numeroFactura = trim((string) $request->input('numero_factura', ''));
+        $metodoPago = strtoupper(trim((string) $request->input('metodo_pago', 'EFECTIVO')));
+
+        if (!in_array($metodoPago, ['EFECTIVO', 'QR', 'EXONERADO'], true)) {
+            $metodoPago = 'EFECTIVO';
+        }
 
         if (empty($items) || !is_array($items)) {
             return response()->json([
@@ -330,7 +236,8 @@ class CajaController extends Controller
             $resultado = $this->inscripcionService->registrarLoteInscripciones(
                 $items,
                 Auth::id() ?? 1,
-                $numeroFactura
+                $numeroFactura,
+                $metodoPago
             );
 
             Cache::forget("cajas_stats_" . now()->toDateString());
@@ -358,9 +265,11 @@ class CajaController extends Controller
             'inscripcion.persona.socioTitular.grado',
             'inscripcion.persona.beneficiarioTitular.socioTitular.grado',
             'inscripcion.horarioCurso.disciplina',
-            'inscripcion.horarioCurso.instructor',
-            'inscripcion.horarioCurso.modalidad',
-            'inscripcion.pago',
+            'inscripcion.horarioCurso.ambiente',
+            'inscripcion.horarioCurso.nivel',
+            'inscripcion.horarioCurso.instructores.persona',
+            'inscripcion.tarifa.modalidad',
+            'inscripcion.pago.comprobante',
             'asistencias'
         ])->findOrFail($id);
 
@@ -371,37 +280,52 @@ class CajaController extends Controller
     }
 
     /**
-     * Historial de inscripciones con filtros
+     * Historial de Cobros y Facturación (Vista 1:N por Comprobante y Vista Plana por Inscripción)
      */
     public function historial(Request $request): View
     {
-        $filtro = trim($request->get('buscar', ''));
-        $estado = $request->get('estado', '');
+        $filtroDto = FiltroHistorialDTO::fromRequest($request);
+        $datos = $this->historialCobrosService->obtenerDatosHistorial($filtroDto);
 
-        $query = Inscripcion::with(['persona', 'horarioCurso.disciplina', 'tarifa', 'pago', 'tarjeta']);
+        return view('pages.cajas.historial', $datos);
+    }
 
-        if (!empty($filtro)) {
-            $query->where(function ($q) use ($filtro) {
-                $q->where('codigo_inscripcion', 'like', "%{$filtro}%")
-                  ->orWhereHas('persona', function ($pq) use ($filtro) {
-                      $pq->where('ci', 'like', "%{$filtro}%")
-                         ->orWhere('nombres', 'ilike', "%{$filtro}%")
-                         ->orWhere('paterno', 'ilike', "%{$filtro}%")
-                         ->orWhere('materno', 'ilike', "%{$filtro}%");
-                  })
-                  ->orWhereHas('pago', function ($pq) use ($filtro) {
-                      $pq->where('numero_factura', 'like', "%{$filtro}%");
-                  });
-            });
+    /**
+     * Corregir N° de Factura o Método de Pago de un comprobante (con rastro de auditoría)
+     */
+    public function corregirComprobante(CorregirComprobanteRequest $request, int $id): RedirectResponse
+    {
+        try {
+            $comprobante = $this->historialCobrosService->corregirComprobante(
+                $id,
+                $request->validated('numero_factura'),
+                $request->validated('metodo_pago'),
+                $request->validated('nota'),
+                Auth::id() ?? 1
+            );
+
+            return back()->with('success', "Comprobante #{$comprobante->numero_factura} actualizado correctamente.");
+        } catch (Exception $e) {
+            return back()->with('error', $e->getMessage());
         }
+    }
 
-        if (!empty($estado)) {
-            $query->where('estado', $estado);
+    /**
+     * Anular un comprobante (libera cupos de inscripciones y anula tarjetas QR)
+     */
+    public function anularComprobante(AnularComprobanteRequest $request, int $id): RedirectResponse
+    {
+        try {
+            $comprobante = $this->historialCobrosService->anularComprobante(
+                $id,
+                $request->validated('motivo_anulacion'),
+                Auth::id() ?? 1
+            );
+
+            return back()->with('success', "Comprobante #{$comprobante->numero_factura} anulado. Las inscripciones y tarjetas fueron anuladas y los cupos liberados.");
+        } catch (Exception $e) {
+            return back()->with('error', $e->getMessage());
         }
-
-        $inscripciones = $query->latest()->paginate(15)->withQueryString();
-
-        return view('pages.cajas.historial', compact('inscripciones', 'filtro', 'estado'));
     }
 
     /**
@@ -412,15 +336,18 @@ class CajaController extends Controller
      */
     public function horarios(): View
     {
+        $temporadaActiva = HorarioCurso::where('activo', true)->value('temporada') ?? 'REGULAR';
+
         $disciplinas = Disciplina::where('activo', true)
             ->with(['horariosCursos' => function ($q) {
                 $q->where('activo', true)
                   ->with([
-                      'instructor.persona', 
-                      'modalidad',
+                      'ambiente',
+                      'nivel',
+                      'instructores.persona',
                       'inscripciones.persona',
                       'inscripciones.tarjeta',
-                      'inscripciones.pago'
+                      'inscripciones.pago.comprobante'
                   ])
                   ->withCount('inscripcionesActivas');
             }])
@@ -435,8 +362,8 @@ class CajaController extends Controller
                 $cupoMax = (int) $h->capacidad_maxima;
                 $disponibles = max(0, $cupoMax - $cupoActual);
                 $pct = $cupoMax > 0 ? round(($cupoActual / $cupoMax) * 100) : 0;
-                $nomProf = $h->instructor?->persona?->nombre_completo ?? ($h->instructor?->especialidad ?? 'Sin Asignar');
-                if ($nomProf && $nomProf !== 'Sin Asignar') {
+                $nomProf = $h->nombre_instructores;
+                if ($nomProf && $nomProf !== 'SIN ASIGNAR') {
                     $instructoresNombres[$nomProf] = true;
                 }
 
@@ -455,7 +382,13 @@ class CajaController extends Controller
                         $ultimaIns = $grupo->sortByDesc('id')->first();
                         $persona = $ultimaIns->persona;
                         $totalPagadoPersona = $grupo->sum(fn($i) => (float) ($i->pago?->importe_final ?? 0));
-                        $tieneActiva = $grupo->contains(fn($i) => $i->estado === 'ACTIVA');
+                        $hoy = date('Y-m-d');
+                        $tieneActiva = $grupo->contains(function ($i) use ($hoy) {
+                            if ($i->estado !== 'ACTIVA') return false;
+                            if (!$i->fecha_fin) return true;
+                            $ff = substr((string)$i->fecha_fin, 0, 10);
+                            return $ff >= $hoy;
+                        });
 
                         $comprobantes = $grupo->map(function ($i) {
                             return [
@@ -528,7 +461,9 @@ class CajaController extends Controller
                     'total_pagos_historicos' => $totalPagosHistoricos,
                     'porcentaje' => $pct,
                     'estado' => $estado,
-                    'modalidad' => $h->modalidad?->nombre ?? 'Regular',
+                    'modalidad' => $h->nivel?->nombre ?? 'GENERAL',
+                    'ambiente' => $h->ambiente?->nombre ?? '',
+                    'temporada' => $h->temporada ?? 'REGULAR',
                     'alumnos' => $alumnosInscritos,
                 ];
             }
@@ -537,7 +472,28 @@ class CajaController extends Controller
         ksort($instructoresNombres);
         $instructores = array_keys($instructoresNombres);
 
-        return view('pages.cajas.horarios', compact('disciplinas', 'todosTurnos', 'instructores'));
+        return view('pages.cajas.horarios', compact('disciplinas', 'todosTurnos', 'instructores', 'temporadaActiva'));
+    }
+
+    /**
+     * Alternar la temporada activa (REGULAR / VACACIONES) en todo el sistema
+     */
+    public function cambiarTemporada(Request $request): RedirectResponse
+    {
+        $temporada = $request->input('temporada', 'REGULAR');
+        if (!in_array($temporada, ['REGULAR', 'VACACIONES'])) {
+            $temporada = 'REGULAR';
+        }
+
+        // Nunca reactivar horarios LEGACY históricos
+        HorarioCurso::where('temporada', $temporada)->update(['activo' => true]);
+        HorarioCurso::where('temporada', '!=', $temporada)->update(['activo' => false]);
+
+        Cache::forget('ventanilla_disciplinas');
+        Cache::forget('ventanilla_tarifas');
+        Cache::forget('ventanilla_horarios');
+
+        return back()->with('success', "Temporada de horarios cambiada a: {$temporada}");
     }
 
     /**
@@ -581,7 +537,7 @@ class CajaController extends Controller
             if ($fecha) {
                 $filtro = 'dia';
             } else {
-                $hoyTienePagos = PagoFactura::whereDate('created_at', now()->toDateString())->exists();
+                $hoyTienePagos = ComprobanteDetalle::whereDate('created_at', now()->toDateString())->exists();
                 $filtro = $hoyTienePagos ? 'dia' : 'todo';
                 $fecha = now()->toDateString();
             }
@@ -589,11 +545,11 @@ class CajaController extends Controller
             $fecha = now()->toDateString();
         }
 
-        // Construir consulta base de pagos
-        $query = PagoFactura::with([
+        // Construir consulta base de pagos (NDB: comprobante_detalles + comprobantes_pago)
+        $query = ComprobanteDetalle::with([
+            'comprobante.cajero',
             'inscripcion.persona',
             'inscripcion.horarioCurso.disciplina',
-            'cajero'
         ]);
 
         if ($disciplinaFiltro) {
@@ -637,7 +593,7 @@ class CajaController extends Controller
         // 3. Tendencia de recaudación
         $tendencia = [];
         if ($filtro === 'todo') {
-            $porMes = DB::table('pagos_facturas')
+            $porMes = DB::table('comprobante_detalles')
                 ->selectRaw("TO_CHAR(created_at, 'YYYY-MM') as mes, SUM(importe_final) as total, COUNT(*) as cantidad")
                 ->groupBy('mes')
                 ->orderBy('mes', 'asc')
@@ -709,16 +665,16 @@ class CajaController extends Controller
             ->has('inscripciones')
             ->select('personas.*')
             ->selectSub(
-                DB::table('pagos_facturas')
-                    ->join('inscripciones', 'inscripciones.id', '=', 'pagos_facturas.inscripcion_id')
+                DB::table('comprobante_detalles')
+                    ->join('inscripciones', 'inscripciones.id', '=', 'comprobante_detalles.inscripcion_id')
                     ->whereColumn('inscripciones.persona_id', 'personas.id')
-                    ->selectRaw('COALESCE(SUM(pagos_facturas.importe_final), 0)'),
+                    ->selectRaw('COALESCE(SUM(comprobante_detalles.importe_final), 0)'),
                 'total_invertido'
             )
             ->withCount('inscripciones')
             ->with([
                 'inscripciones' => function ($q) {
-                    $q->latest('id')->limit(1)->with(['horarioCurso.disciplina', 'pago']);
+                    $q->latest('id')->limit(1)->with(['horarioCurso.disciplina', 'pago', 'tarjeta']);
                 }
             ]);
 
@@ -747,7 +703,7 @@ class CajaController extends Controller
 
         if ($tipo !== 'TODOS') {
             if ($tipo === 'SOCIO') {
-                $query->whereIn('personas.tipo_persona', ['SOCIO', 'SOCIO_TITULAR']);
+                $query->where('personas.tipo_persona', 'SOCIO');
             } elseif ($tipo === 'BENEFICIARIO') {
                 $query->where('personas.tipo_persona', 'BENEFICIARIO');
             } elseif ($tipo === 'PARTICULAR') {
@@ -770,8 +726,8 @@ class CajaController extends Controller
         // KPIs consolidados
         $totalAlumnosUnicos = Persona::has('inscripciones')->count();
         $totalParticularesUnicos = Persona::has('inscripciones')->where('tipo_persona', 'PARTICULAR')->count();
-        $totalSociosUnicos = Persona::has('inscripciones')->whereIn('tipo_persona', ['SOCIO', 'SOCIO_TITULAR', 'BENEFICIARIO'])->count();
-        $totalRecaudacionGeneral = (float) DB::table('pagos_facturas')->sum('importe_final');
+        $totalSociosUnicos = Persona::has('inscripciones')->whereIn('tipo_persona', ['SOCIO', 'BENEFICIARIO'])->count();
+        $totalRecaudacionGeneral = (float) DB::table('comprobante_detalles')->sum('importe_final');
 
         return view('pages.cajas.alumnos.index', compact(
             'alumnos',
@@ -795,9 +751,11 @@ class CajaController extends Controller
         $inscripciones = Inscripcion::where('persona_id', $id)
             ->with([
                 'horarioCurso.disciplina',
-                'horarioCurso.modalidad',
-                'horarioCurso.instructor.persona',
-                'pago',
+                'horarioCurso.ambiente',
+                'horarioCurso.nivel',
+                'horarioCurso.instructores.persona',
+                'tarifa.modalidad',
+                'pago.comprobante',
                 'tarjeta',
                 'reprogramaciones'
             ])
