@@ -31,6 +31,8 @@ class LoginController extends Controller
                 return redirect()->route('admin.dashboard');
             } elseif ($user->isCajero()) {
                 return redirect()->route('cajas.index');
+            } elseif ($user->isGuardia()) {
+                return redirect()->route('guardia.index');
             } elseif ($user->isUsuario()) {
                 return redirect()->route('usuario.dashboard');
             } elseif ($user->isInvitado()) {

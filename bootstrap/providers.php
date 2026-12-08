@@ -7,4 +7,5 @@ return [
     App\Modules\Credenciales\Providers\CredencialesModuleServiceProvider::class,
     App\Modules\Consultas\Providers\ConsultasModuleServiceProvider::class,
     App\Modules\Seguridad\Providers\SeguridadModuleServiceProvider::class,
+    App\Modules\Guardia\Providers\GuardiaModuleServiceProvider::class,
 ];

@@ -16,6 +16,10 @@ use App\Modules\Consultas\Http\Controllers\ConsultaGeneralController;
 use App\Modules\Consultas\Http\Controllers\ConsultaBeneficiarioController;
 use App\Modules\Consultas\Http\Controllers\ConsultaCredencialController;
 use App\Modules\Cajas\Http\Controllers\CajaController as CajasModuleController;
+use App\Modules\Guardia\Http\Controllers\GuardiaController;
+use App\Modules\Guardia\Http\Controllers\NovedadController;
+use App\Modules\Guardia\Http\Controllers\TurnoController;
+use App\Modules\Guardia\Http\Controllers\VehiculoGuardiaController;
 
 // ========================================================
 // RUTAS PÚBLICAS Y AUTENTICACIÓN
@@ -36,6 +40,7 @@ Route::middleware('auth')->group(function () {
         $user = auth()->user();
         if ($user->isAdmin()) return redirect()->route('admin.dashboard');
         if ($user->isCajero()) return redirect()->route('cajas.index');
+        if ($user->isGuardia()) return redirect()->route('guardia.index');
         if ($user->isUsuario()) return redirect()->route('usuario.dashboard');
         if ($user->isInvitado()) return redirect()->route('invitado.dashboard');
         return redirect()->route('consultas.index');
@@ -135,5 +140,38 @@ Route::middleware('auth')->group(function () {
         Route::get('/api/buscar-persona', [CajasModuleController::class, 'buscarPersona'])->name('api.buscarPersona');
         Route::get('/api/disciplinas/{id}/horarios', [CajasModuleController::class, 'obtenerHorariosPorDisciplina'])->name('api.horariosPorDisciplina');
         Route::post('/api/registrar-particular', [CajasModuleController::class, 'registrarParticular'])->name('api.registrarParticular');
+    });
+
+    // ====================================================
+    // MÓDULO GUARDIA (AISLADO)
+    // ====================================================
+    Route::middleware('role:ADMIN,GUARDIA')->prefix('guardia')->name('guardia.')->group(function () {
+        Route::get('/', [GuardiaController::class, 'index'])->name('index');
+        Route::get('/ingreso', [GuardiaController::class, 'ingreso'])->name('ingreso');
+        Route::post('/ingreso', [GuardiaController::class, 'guardarIngreso'])->name('ingreso.store');
+        Route::get('/vehiculos-dentro', [GuardiaController::class, 'dentro'])->name('dentro');
+        Route::get('/salida', [GuardiaController::class, 'salida'])->name('salida');
+        Route::post('/salida/{id}/confirmar', [GuardiaController::class, 'confirmarSalida'])->name('salida.confirmar');
+        Route::get('/historial', [GuardiaController::class, 'historial'])->name('historial');
+
+        Route::get('/gestion', [VehiculoGuardiaController::class, 'index'])->name('gestion');
+        Route::post('/gestion', [VehiculoGuardiaController::class, 'store'])->name('gestion.store');
+        Route::put('/gestion/{id}', [VehiculoGuardiaController::class, 'update'])->name('gestion.update');
+
+        Route::get('/novedades', [NovedadController::class, 'index'])->name('novedades');
+        Route::post('/novedades', [NovedadController::class, 'store'])->name('novedades.store');
+
+        Route::get('/turnos', [TurnoController::class, 'index'])->name('turnos');
+        Route::post('/turnos/asignar', [TurnoController::class, 'asignarGuardia'])->name('turnos.asignar');
+        Route::post('/relevos', [TurnoController::class, 'registrarRelevo'])->name('relevos.store');
+        Route::post('/turnos/cerrar', [TurnoController::class, 'cerrarTurno'])->name('turnos.cerrar');
+        Route::post('/informes/{id}/reintentar', [TurnoController::class, 'reintentarEnvio'])->name('informes.reintentar');
+        Route::post('/informes/{id}/whatsapp', [TurnoController::class, 'enviarWhatsapp'])->name('informes.whatsapp');
+        Route::post('/informes/{id}/rectificar', [TurnoController::class, 'rectificar'])->name('informes.rectificar');
+        Route::get('/informes/{id}/pdf', [TurnoController::class, 'descargarPdf'])->name('informes.pdf');
+
+        // APIs AJAX internas del módulo Guardia
+        Route::get('/api/buscar-persona', [GuardiaController::class, 'buscarPersona'])->name('api.buscarPersona');
+        Route::get('/api/buscar-placa', [GuardiaController::class, 'buscarPlaca'])->name('api.buscarPlaca');
     });
 });

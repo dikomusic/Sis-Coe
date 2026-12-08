@@ -43,4 +43,9 @@ class User extends Authenticatable
     {
         return in_array($this->rol, ['CAJERO', 'CAJAS', 'ADMIN']);
     }
+
+    public function isGuardia(): bool
+    {
+        return in_array($this->rol, ['GUARDIA', 'ADMIN']);
+    }
 }
