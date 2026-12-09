@@ -15,8 +15,10 @@ class GuardiaMovimiento extends Model
         'persona_id',
         'usuario_ingreso_id',
         'usuario_salida_id',
+        'con_vehiculo',
         'placa',
         'conductor',
+        'grado',
         'categoria',
         'tipo_vehiculo',
         'destino',
@@ -30,9 +32,19 @@ class GuardiaMovimiento extends Model
     ];
 
     protected $casts = [
+        'con_vehiculo' => 'boolean',
         'fecha_ingreso' => 'datetime',
         'fecha_salida' => 'datetime',
     ];
+
+    public function getPlacaDisplayAttribute(): string
+    {
+        if (!$this->con_vehiculo) {
+            return 'Sin vehículo';
+        }
+
+        return $this->placa ?: 'Sin placa';
+    }
 
     public function vehiculo(): BelongsTo
     {

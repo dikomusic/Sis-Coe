@@ -84,10 +84,29 @@
                             <input type="text" name="propietario_vigente" required x-model="form.propietario_vigente" placeholder="Nombre completo o institución">
                         </div>
                     </div>
-                    <div class="sm:col-span-2 lg:col-span-3">
+                    <div>
+                        <label>Nro. del conductor (opcional)</label>
+                        <div class="mt-1.5">
+                            <input type="tel" name="telefono" x-model="form.telefono" placeholder="Ej. 70123456">
+                        </div>
+                    </div>
+                    <div>
+                        <label>Grado en el COE</label>
+                        <div class="mt-1.5">
+                            <select name="grado" x-model="form.grado">
+                                <option value="Civil">Civil</option>
+                                @foreach($grados as $g)
+                                    <option value="{{ $g->nombre }}">
+                                        {{ $g->abreviatura ? "{$g->abreviatura} · {$g->nombre}" : $g->nombre }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-1">
                         <label>Conductores autorizados</label>
                         <div class="mt-1.5">
-                            <input type="text" name="conductores" x-model="form.conductores" placeholder="Separe varios nombres con comas. El propietario también puede ser conductor.">
+                            <input type="text" name="conductores" x-model="form.conductores" placeholder="Separe varios nombres con comas">
                         </div>
                     </div>
                 </div>
@@ -152,6 +171,8 @@
                                     'modelo' => $v->modelo,
                                     'color' => $v->color,
                                     'propietario_vigente' => $v->propietario_vigente,
+                                    'telefono' => $v->telefono,
+                                    'grado' => $v->grado ?? 'Civil',
                                     'conductores' => $drivers,
                                     'historial_propietarios' => $v->historial_propietarios ?? [],
                                     'historial_conductores' => $v->historial_conductores ?? [],
@@ -228,6 +249,14 @@
                             <p class="text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Propietario vigente</p>
                             <p class="mt-1 text-sm font-semibold text-[#26262b]" x-text="selected.propietario_vigente"></p>
                         </div>
+                        <div>
+                            <p class="text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Grado COE</p>
+                            <p class="mt-1 text-sm font-semibold text-[#26262b]" x-text="selected.grado || 'Civil'"></p>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Nro. del conductor</p>
+                            <p class="mt-1 text-sm font-semibold text-[#26262b]" x-text="selected.telefono || 'No registrado'"></p>
+                        </div>
                     </div>
 
                     <div class="mt-6">
@@ -286,6 +315,8 @@
                 modelo: '',
                 color: '',
                 propietario_vigente: '',
+                telefono: '',
+                grado: 'Civil',
                 conductores: '',
             };
 
@@ -312,6 +343,8 @@
                         modelo: v.modelo,
                         color: v.color,
                         propietario_vigente: v.propietario_vigente,
+                        telefono: v.telefono || '',
+                        grado: v.grado || 'Civil',
                         conductores: (v.conductores || []).join(', '),
                     };
                     this.selected = null;

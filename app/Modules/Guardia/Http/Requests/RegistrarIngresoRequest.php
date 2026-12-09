@@ -11,17 +11,26 @@ class RegistrarIngresoRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'con_vehiculo' => filter_var($this->input('con_vehiculo', true), FILTER_VALIDATE_BOOLEAN),
+        ]);
+    }
+
     public function rules(): array
     {
         return [
-            'placa' => 'required|string|max:25',
+            'con_vehiculo' => 'required|boolean',
+            'placa' => 'nullable|required_if:con_vehiculo,true|string|max:25',
             'conductor' => 'required|string|max:150',
+            'grado' => 'nullable|string|max:80',
             'categoria' => 'required|in:Socio activo,Beneficiario,Visitante,Particular,Invitado,Institucional',
-            'tipo_vehiculo' => 'required|in:Automóvil,Vagoneta,Camioneta,Motocicleta,Institucional',
+            'tipo_vehiculo' => 'nullable|required_if:con_vehiculo,true|in:Automóvil,Vagoneta,Camioneta,Motocicleta,Institucional,Peatonal',
             'destino' => 'required|string|max:150',
             'telefono' => 'nullable|string|max:30',
             'carnet_ci' => 'nullable|string|max:30',
-            'persona_id' => 'nullable|integer',
+            'persona_id' => 'nullable|integer|exists:personas,id',
             'observaciones' => 'nullable|string|max:1000',
         ];
     }
@@ -29,8 +38,9 @@ class RegistrarIngresoRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'placa.required' => 'La placa del vehículo es obligatoria.',
-            'conductor.required' => 'Debe identificar al conductor antes de continuar.',
+            'placa.required_if' => 'La placa del vehículo es obligatoria cuando ingresa con vehículo.',
+            'tipo_vehiculo.required_if' => 'El tipo de vehículo es obligatorio cuando ingresa con vehículo.',
+            'conductor.required' => 'Debe identificar o escribir el nombre del conductor / persona antes de continuar.',
             'destino.required' => 'El destino es obligatorio.',
         ];
     }

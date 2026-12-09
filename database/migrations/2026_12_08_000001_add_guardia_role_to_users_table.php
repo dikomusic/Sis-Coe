@@ -14,6 +14,7 @@ return new class extends Migration
     public function down(): void
     {
         DB::statement('ALTER TABLE users DROP CONSTRAINT IF EXISTS users_rol_check');
-        DB::statement("ALTER TABLE users ADD CONSTRAINT users_rol_check CHECK ((rol)::text = ANY ((ARRAY['ADMIN'::character varying, 'USUARIO'::character varying, 'INVITADO'::character varying])::text[]))");
+        DB::statement("UPDATE users SET rol = 'USUARIO' WHERE rol = 'GUARDIA'");
+        DB::statement("ALTER TABLE users ADD CONSTRAINT users_rol_check CHECK ((rol)::text = ANY ((ARRAY['ADMIN'::character varying, 'CAJERO'::character varying, 'CAJAS'::character varying, 'USUARIO'::character varying, 'INVITADO'::character varying])::text[]))");
     }
 };

@@ -16,6 +16,8 @@ class GuardiaVehiculo extends Model
         'modelo',
         'color',
         'propietario_vigente',
+        'telefono',
+        'grado',
         'persona_id',
         'conductores_autorizados',
         'historial_propietarios',

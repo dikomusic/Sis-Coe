@@ -34,6 +34,8 @@ class TurnoController extends Controller
         $turnos = $this->turnoRepo->listarTurnos();
         $turnoActual = $this->turnoService->turnoActualInfo();
         $horarioTextoActual = $this->turnoService->horarioTextoTurno($turnoActual['label']);
+        $turnoEnCurso = $turnos->firstWhere('codigo', $turnoActual['codigo']);
+        $miTurno = auth()->user()?->fresh('guardiaTurno')?->guardiaTurno;
         $guardias = User::where('rol', 'GUARDIA')->orderBy('name')->pluck('name');
         $relevos = $this->turnoRepo->listarRelevos(20);
 
@@ -52,6 +54,8 @@ class TurnoController extends Controller
             'view',
             'turnos',
             'turnoActual',
+            'turnoEnCurso',
+            'miTurno',
             'horarioTextoActual',
             'guardias',
             'relevos',

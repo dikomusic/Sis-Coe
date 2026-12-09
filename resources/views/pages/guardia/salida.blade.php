@@ -37,7 +37,7 @@
                     @php
                         $payload = [
                             'id' => $v->id,
-                            'placa' => $v->placa,
+                            'placa' => $v->placa_display,
                             'conductor' => $v->conductor,
                             'categoria' => $v->categoria,
                             'tipo' => $v->tipo_vehiculo,
@@ -59,7 +59,7 @@
                             </svg>
                         </span>
                         <div class="min-w-0 flex-1">
-                            <p class="font-bold text-[#26262b]">{{ $v->placa }}</p>
+                            <p class="font-bold text-[#26262b]">{{ $v->placa_display }}</p>
                             <p class="truncate text-xs text-[#6c6c75]">{{ $v->conductor }} · {{ $v->destino }}</p>
                         </div>
                         <div class="hidden text-right sm:block">

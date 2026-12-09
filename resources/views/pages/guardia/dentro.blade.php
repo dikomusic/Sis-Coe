@@ -30,7 +30,7 @@
                     @endforeach
                 </select>
                 <select name="tipo" onchange="this.form.submit()">
-                    @foreach(['Todos', 'Automóvil', 'Vagoneta', 'Camioneta', 'Motocicleta', 'Institucional'] as $tipo)
+                    @foreach(['Todos', 'Automóvil', 'Vagoneta', 'Camioneta', 'Motocicleta', 'Institucional', 'Peatonal'] as $tipo)
                         <option value="{{ $tipo }}" @selected(($filtros['tipo'] ?? 'Todos') === $tipo)>{{ $tipo }}</option>
                     @endforeach
                 </select>
@@ -59,7 +59,7 @@
                                     : ($v->categoria === 'Visitante' ? 'neutral' : 'pink');
                                 $payload = [
                                     'id' => $v->id,
-                                    'placa' => $v->placa,
+                                    'placa' => $v->placa_display,
                                     'conductor' => $v->conductor,
                                     'categoria' => $v->categoria,
                                     'tipo' => $v->tipo_vehiculo,
@@ -72,7 +72,7 @@
                                 ];
                             @endphp
                             <tr>
-                                <td class="font-bold">{{ $v->placa }}</td>
+                                <td class="font-bold">{{ $v->placa_display }}</td>
                                 <td>{{ $v->conductor }}</td>
                                 <td><x-guardia::badge :tone="$badgeTone">{{ $v->categoria }}</x-guardia::badge></td>
                                 <td>{{ $v->tipo_vehiculo }}</td>

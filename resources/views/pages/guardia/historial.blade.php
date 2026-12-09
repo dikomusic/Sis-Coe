@@ -67,7 +67,7 @@
                                 $fechaTexto = $r->fecha_ingreso->locale('es')->isoFormat('DD MMM YYYY');
                                 $horaSalida = $r->fecha_salida ? $r->fecha_salida->format('H:i') : '—';
                                 $payload = [
-                                    'placa' => $r->placa,
+                                    'placa' => $r->placa_display,
                                     'tipo' => $r->tipo_vehiculo,
                                     'conductor' => $r->conductor,
                                     'categoria' => $r->categoria,
@@ -80,7 +80,7 @@
                             @endphp
                             <tr>
                                 <td>{{ $fechaTexto }}</td>
-                                <td class="font-bold">{{ $r->placa }}</td>
+                                <td class="font-bold">{{ $r->placa_display }}</td>
                                 <td>{{ $r->conductor }}</td>
                                 <td><x-guardia::badge>{{ $r->categoria }}</x-guardia::badge></td>
                                 <td class="font-semibold text-emerald-600">{{ $r->fecha_ingreso->format('H:i') }}</td>

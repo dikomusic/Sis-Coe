@@ -41,12 +41,16 @@ class EloquentMovimientoRepository extends BaseEloquentRepository implements Mov
 
     public function contarVehiculosDentro(): int
     {
-        return GuardiaMovimiento::where('estado', 'DENTRO')->count();
+        return GuardiaMovimiento::where('estado', 'DENTRO')
+            ->where('con_vehiculo', true)
+            ->count();
     }
 
     public function buscarAbiertoPorPlacaNormalizada(string $clavePlaca): ?GuardiaMovimiento
     {
         return GuardiaMovimiento::where('estado', 'DENTRO')
+            ->where('con_vehiculo', true)
+            ->whereNotNull('placa')
             ->whereRaw("REGEXP_REPLACE(UPPER(placa), '[^A-Z0-9]', '', 'g') = ?", [$clavePlaca])
             ->first();
     }
@@ -96,7 +100,9 @@ class EloquentMovimientoRepository extends BaseEloquentRepository implements Mov
         $hoy = now()->toDateString();
         $ayer = now()->subDay()->toDateString();
 
-        $dentro = GuardiaMovimiento::where('estado', 'DENTRO')->count();
+        $dentro = GuardiaMovimiento::where('estado', 'DENTRO')
+            ->where('con_vehiculo', true)
+            ->count();
         $ingresosHoy = GuardiaMovimiento::whereDate('fecha_ingreso', $hoy)->count();
         $ingresosAyer = GuardiaMovimiento::whereDate('fecha_ingreso', $ayer)->count();
         $salidasHoy = GuardiaMovimiento::where('estado', 'SALIO')
@@ -119,7 +125,7 @@ class EloquentMovimientoRepository extends BaseEloquentRepository implements Mov
             ->map(fn (GuardiaMovimiento $m) => [
                 'id' => $m->id,
                 'movimiento' => 'Ingreso',
-                'placa' => $m->placa,
+                'placa' => $m->placa_display,
                 'conductor' => $m->conductor,
                 'categoria' => $m->categoria,
                 'hora' => $m->fecha_ingreso->format('H:i'),
@@ -134,7 +140,7 @@ class EloquentMovimientoRepository extends BaseEloquentRepository implements Mov
             ->map(fn (GuardiaMovimiento $m) => [
                 'id' => $m->id,
                 'movimiento' => 'Salida',
-                'placa' => $m->placa,
+                'placa' => $m->placa_display,
                 'conductor' => $m->conductor,
                 'categoria' => $m->categoria,
                 'hora' => $m->fecha_salida->format('H:i'),

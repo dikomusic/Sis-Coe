@@ -20,6 +20,8 @@ class GuardarVehiculoRequest extends FormRequest
             'modelo' => 'required|string|max:80',
             'color' => 'required|string|max:50',
             'propietario_vigente' => 'required|string|max:150',
+            'telefono' => 'nullable|string|max:30',
+            'grado' => 'nullable|string|max:80',
             'conductores' => 'nullable|string|max:500',
         ];
     }

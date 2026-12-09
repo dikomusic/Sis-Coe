@@ -3,6 +3,7 @@
 namespace App\Modules\Guardia\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\Grado;
 use App\Modules\Guardia\DTOs\GuardarVehiculoDTO;
 use App\Modules\Guardia\Http\Requests\GuardarVehiculoRequest;
 use App\Modules\Guardia\Services\VehiculoGuardiaService;
@@ -21,8 +22,9 @@ class VehiculoGuardiaController extends Controller
     {
         $query = trim((string) $request->get('q', ''));
         $vehiculos = $this->vehiculoService->listar($query);
+        $grados = Grado::orderBy('id')->get();
 
-        return view('pages.guardia.gestion', compact('vehiculos', 'query'));
+        return view('pages.guardia.gestion', compact('vehiculos', 'query', 'grados'));
     }
 
     public function store(GuardarVehiculoRequest $request): RedirectResponse

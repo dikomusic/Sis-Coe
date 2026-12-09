@@ -11,6 +11,8 @@ class GuardarVehiculoDTO
         public string $modelo,
         public string $color,
         public string $propietarioVigente,
+        public ?string $telefono = null,
+        public string $grado = 'Civil',
         public array $conductoresAutorizados = [],
     ) {}
 
@@ -30,6 +32,8 @@ class GuardarVehiculoDTO
             modelo: trim((string) $data['modelo']),
             color: trim((string) $data['color']),
             propietarioVigente: trim((string) $data['propietario_vigente']),
+            telefono: !empty($data['telefono']) ? trim((string) $data['telefono']) : null,
+            grado: !empty($data['grado']) ? trim((string) $data['grado']) : 'Civil',
             conductoresAutorizados: $conductores,
         );
     }

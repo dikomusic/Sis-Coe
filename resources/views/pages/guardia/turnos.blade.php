@@ -1,5 +1,11 @@
 @php
-    $guardiaDefaultSaliente = auth()->user()?->name ?? ($guardias->first() ?? 'Guardia saliente');
+    $usuarioActualNombre = auth()->user()?->fresh()?->name ?? auth()->user()?->name;
+    $guardiaEnCursoNombre = $turnoEnCurso?->guardia_asignado && $turnoEnCurso->guardia_asignado !== 'Por asignar'
+        ? $turnoEnCurso->guardia_asignado
+        : null;
+    $guardiaDefaultSaliente = ($usuarioActualNombre && $guardias->contains($usuarioActualNombre))
+        ? $usuarioActualNombre
+        : ($guardiaEnCursoNombre ?? ($guardias->first() ?? 'Guardia saliente'));
     $guardiaDefaultEntrante = $guardias->first(fn ($g) => $g !== $guardiaDefaultSaliente) ?? ($guardias->first() ?? 'Guardia entrante');
 
     $informesJson = $informes->map(function ($inf) {
@@ -132,7 +138,7 @@
                                 <tbody>
                                     @forelse($movimientosDia['dentro']->take(12) as $v)
                                         <tr>
-                                            <td class="font-bold">{{ $v->placa }}</td>
+                                            <td class="font-bold">{{ $v->placa_display }}</td>
                                             <td>{{ $v->conductor }}</td>
                                             <td>{{ $v->fecha_ingreso->format('H:i') }}</td>
                                             <td>{{ $v->destino }}</td>
@@ -239,6 +245,30 @@
 
             <!-- Pestaña Turnos y relevos -->
             <div x-show="view === 'turnos'">
+                <!-- Resumen Turno Actual -->
+                <x-guardia::card class="mb-5 border-[#e30262]/30 bg-gradient-to-r from-[#19191e] to-[#26262e] p-5 text-white">
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <p class="text-[10px] font-semibold uppercase tracking-[.2em] text-[#fcc803]">Turno actual en curso</p>
+                            <h2 class="mt-1 text-lg font-bold">
+                                {{ $turnoActual['label'] }} · {{ $turnoActual['time'] }}
+                            </h2>
+                            <p class="mt-1 text-xs text-white/75">
+                                Guardia asignado al turno actual:
+                                <strong class="text-white">{{ $turnoEnCurso?->guardia_asignado ?? 'Por asignar' }}</strong>
+                            </p>
+                        </div>
+                        @if(auth()->user()?->rol === 'GUARDIA')
+                            <div class="rounded-xl border border-white/15 bg-white/10 px-4 py-2.5 text-xs">
+                                <p class="text-[10px] uppercase tracking-wider text-white/60">Tu turno asignado ({{ $usuarioActualNombre }})</p>
+                                <p class="mt-0.5 font-bold text-[#fcc803]">
+                                    {{ $miTurno ? "{$miTurno->nombre} ({$miTurno->horario})" : 'Sin turno asignado' }}
+                                </p>
+                            </div>
+                        @endif
+                    </div>
+                </x-guardia::card>
+
                 <div class="grid gap-5 lg:grid-cols-3">
                     @foreach($turnos as $idx => $shift)
                         @php $active = $turnoActual['codigo'] === $shift->codigo; @endphp

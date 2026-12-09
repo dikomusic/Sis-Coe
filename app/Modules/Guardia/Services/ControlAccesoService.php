@@ -5,6 +5,7 @@ namespace App\Modules\Guardia\Services;
 use App\Models\BeneficiarioTitular;
 use App\Models\GuardiaMovimiento;
 use App\Models\GuardiaVehiculo;
+use App\Models\Particular;
 use App\Models\SocioTitular;
 use App\Modules\Guardia\Contracts\MovimientoRepositoryInterface;
 use App\Modules\Guardia\Contracts\NovedadRepositoryInterface;
@@ -48,32 +49,38 @@ class ControlAccesoService
     public function registrarIngreso(RegistrarIngresoDTO $dto): GuardiaMovimiento
     {
         return DB::transaction(function () use ($dto) {
-            $dentroActual = $this->movimientoRepo->contarVehiculosDentro();
-            if ($dentroActual >= self::CAPACIDAD_GARAJE) {
-                throw new Exception('Capacidad completa: no se permiten nuevos ingresos.');
-            }
+            $vehiculoRegistrado = null;
 
-            $clavePlaca = GuardiaVehiculo::clavePlaca($dto->placa);
-            if ($clavePlaca === '') {
-                throw new Exception('Ingrese una placa válida.');
-            }
+            if ($dto->conVehiculo) {
+                $dentroActual = $this->movimientoRepo->contarVehiculosDentro();
+                if ($dentroActual >= self::CAPACIDAD_GARAJE) {
+                    throw new Exception('Capacidad completa: no se permiten nuevos ingresos vehiculares.');
+                }
 
-            if ($this->movimientoRepo->buscarAbiertoPorPlacaNormalizada($clavePlaca)) {
-                throw new Exception("La placa {$dto->placa} ya tiene un ingreso abierto.");
-            }
+                $clavePlaca = GuardiaVehiculo::clavePlaca((string) $dto->placa);
+                if ($clavePlaca === '') {
+                    throw new Exception('Ingrese una placa válida.');
+                }
 
-            $vehiculoRegistrado = $this->vehiculoRepo->buscarPorPlacaNormalizada($clavePlaca);
+                if ($this->movimientoRepo->buscarAbiertoPorPlacaNormalizada($clavePlaca)) {
+                    throw new Exception("La placa {$dto->placa} ya tiene un ingreso abierto.");
+                }
+
+                $vehiculoRegistrado = $this->vehiculoRepo->buscarPorPlacaNormalizada($clavePlaca);
+            }
 
             return $this->movimientoRepo->create([
                 'vehiculo_id' => $vehiculoRegistrado?->id,
                 'persona_id' => $dto->personaId ?? $vehiculoRegistrado?->persona_id,
                 'usuario_ingreso_id' => $dto->usuarioIngresoId,
-                'placa' => $dto->placa,
+                'con_vehiculo' => $dto->conVehiculo,
+                'placa' => $dto->conVehiculo ? $dto->placa : null,
                 'conductor' => $dto->conductor,
+                'grado' => $dto->grado ?: 'Civil',
                 'categoria' => $dto->categoria,
-                'tipo_vehiculo' => $dto->tipoVehiculo,
+                'tipo_vehiculo' => $dto->conVehiculo ? $dto->tipoVehiculo : 'Peatonal',
                 'destino' => $dto->destino,
-                'telefono' => $dto->telefono,
+                'telefono' => $dto->telefono ?: $vehiculoRegistrado?->telefono,
                 'carnet_ci' => $dto->carnetCi,
                 'observaciones' => $dto->observaciones,
                 'fecha_ingreso' => now(),
@@ -137,6 +144,7 @@ class ControlAccesoService
                         'telefono' => $socio->persona?->telf_cel ?? '',
                         'modo' => 'Socio',
                         'categoria' => 'Socio activo',
+                        'grado' => $socio->gradoRel?->nombre ?? 'Civil',
                         'estado' => $socio->estado_socio ?? 'ACTIVO',
                         'detalle' => trim(($socio->gradoRel?->abreviatura ?? '') . ' · Socio Titular'),
                     ];
@@ -162,12 +170,42 @@ class ControlAccesoService
                         'telefono' => $ben->persona?->telf_cel ?? '',
                         'modo' => 'Beneficiario',
                         'categoria' => 'Beneficiario',
+                        'grado' => 'Civil',
                         'estado' => $ben->estado_beneficiario ?? 'ACTIVO',
                         'detalle' => trim(($ben->parentescoRel?->nombre ?? 'Beneficiario')),
                     ];
                 });
 
             $resultados = $resultados->concat($beneficiarios);
+        }
+
+        if ($modo === null || $modo === 'Particular') {
+            $particulares = Particular::with('persona')
+                ->where(function ($q) use ($terminoLimpio, $ciLimpio) {
+                    $q->where('codigo_particular', 'ilike', "%{$terminoLimpio}%")
+                        ->orWhereHas('persona', function ($sub) use ($terminoLimpio, $ciLimpio) {
+                            $sub->where('ci', 'ilike', "%{$ciLimpio}%")
+                                ->orWhereRaw("CONCAT_WS(' ', nombres, paterno, materno) ILIKE ?", ["%{$terminoLimpio}%"])
+                                ->orWhereRaw("CONCAT_WS(' ', paterno, materno, nombres) ILIKE ?", ["%{$terminoLimpio}%"]);
+                        });
+                })
+                ->limit(10)
+                ->get()
+                ->map(function (Particular $part) {
+                    return [
+                        'persona_id' => $part->persona_id,
+                        'ci' => $part->persona?->ci_completo ?? 'S/CI',
+                        'nombre' => $part->persona?->nombre_completo ?? 'Sin nombre',
+                        'telefono' => $part->persona?->telf_cel ?? '',
+                        'modo' => 'Particular',
+                        'categoria' => 'Particular',
+                        'grado' => 'Civil',
+                        'estado' => $part->estado ?? 'ACTIVO',
+                        'detalle' => trim('Particular · ' . ($part->codigo_particular ?? 'Base de datos')),
+                    ];
+                });
+
+            $resultados = $resultados->concat($particulares);
         }
 
         return $resultados->take(12)->values();
@@ -196,6 +234,8 @@ class ControlAccesoService
                 'modelo' => $vehiculo->modelo,
                 'color' => $vehiculo->color,
                 'propietario_vigente' => $vehiculo->propietario_vigente,
+                'telefono' => $vehiculo->telefono ?? '',
+                'grado' => $vehiculo->grado ?? 'Civil',
                 'conductores_autorizados' => $vehiculo->conductores_autorizados ?? [],
             ],
             'sugerencia_persona' => $personaSugerida,

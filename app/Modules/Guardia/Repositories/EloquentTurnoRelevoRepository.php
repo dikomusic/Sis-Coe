@@ -19,7 +19,12 @@ class EloquentTurnoRelevoRepository extends BaseEloquentRepository implements Tu
 
     public function listarTurnos(): Collection
     {
-        return GuardiaTurno::orderBy('orden')->get();
+        return GuardiaTurno::with('usuario')->orderBy('orden')->get()->each(function (GuardiaTurno $turno) {
+            if ($turno->usuario && $turno->guardia_asignado !== $turno->usuario->name) {
+                $turno->guardia_asignado = $turno->usuario->name;
+                $turno->saveQuietly();
+            }
+        });
     }
 
     public function actualizarGuardiaTurno(string $codigo, string $guardiaNombre, ?int $userId = null): GuardiaTurno
@@ -86,6 +91,7 @@ class EloquentTurnoRelevoRepository extends BaseEloquentRepository implements Tu
     {
         $count = GuardiaInformeTurno::whereYear('fecha_cierre', $anio)
             ->whereNull('rectifica_numero')
+            ->lockForUpdate()
             ->count();
 
         return $count + 1;

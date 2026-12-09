@@ -77,8 +77,13 @@ Route::middleware('auth')->group(function () {
     });
 
     Route::middleware('role:ADMIN')->group(function () {
-        Route::get('/usuarios/crear/{rol}', [UsuarioController::class, 'create'])->name('usuarios.create');
+        Route::get('/usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
+        Route::get('/usuarios/crear/{rol?}', [UsuarioController::class, 'create'])->name('usuarios.create');
         Route::post('/usuarios/guardar', [UsuarioController::class, 'store'])->name('usuarios.store');
+        Route::get('/usuarios/{id}/editar', [UsuarioController::class, 'edit'])->name('usuarios.edit');
+        Route::put('/usuarios/{id}', [UsuarioController::class, 'update'])->name('usuarios.update');
+        Route::patch('/usuarios/{id}/turno', [UsuarioController::class, 'actualizarTurno'])->name('usuarios.turno');
+        Route::delete('/usuarios/{id}', [UsuarioController::class, 'destroy'])->name('usuarios.destroy');
     });
 
     // ====================================================

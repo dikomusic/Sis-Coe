@@ -3,6 +3,7 @@
 namespace App\Modules\Guardia\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\Grado;
 use App\Modules\Guardia\Contracts\MovimientoRepositoryInterface;
 use App\Modules\Guardia\Contracts\VehiculoGuardiaRepositoryInterface;
 use App\Modules\Guardia\DTOs\RegistrarIngresoDTO;
@@ -40,22 +41,24 @@ class GuardiaController extends Controller
         $capacidad = ControlAccesoService::CAPACIDAD_GARAJE;
         $ocupados = $this->movimientoRepo->contarVehiculosDentro();
         $placasRegistradas = $this->vehiculoRepo->getPlacasActivas();
+        $grados = Grado::orderBy('id')->get();
 
-        return view('pages.guardia.ingreso', compact('capacidad', 'ocupados', 'placasRegistradas'));
+        return view('pages.guardia.ingreso', compact('capacidad', 'ocupados', 'placasRegistradas', 'grados'));
     }
 
     /**
-     * Persiste un nuevo ingreso vehicular.
+     * Persiste un nuevo ingreso vehicular o peatonal.
      */
     public function guardarIngreso(RegistrarIngresoRequest $request): RedirectResponse
     {
         try {
             $dto = RegistrarIngresoDTO::fromRequest($request->validated(), auth()->id());
             $movimiento = $this->controlAccesoService->registrarIngreso($dto);
+            $etiqueta = $movimiento->con_vehiculo ? $movimiento->placa : $movimiento->conductor;
 
             return redirect()
                 ->route('guardia.dentro')
-                ->with('guardia_toast', "Ingreso de {$movimiento->placa} registrado correctamente");
+                ->with('guardia_toast', "Ingreso de {$etiqueta} registrado correctamente");
         } catch (Exception $e) {
             return back()
                 ->withInput()
@@ -97,8 +100,9 @@ class GuardiaController extends Controller
     {
         try {
             $movimiento = $this->controlAccesoService->registrarSalida($id, auth()->id());
+            $etiqueta = $movimiento->con_vehiculo ? $movimiento->placa : $movimiento->conductor;
 
-            return back()->with('guardia_toast', "Salida de {$movimiento->placa} registrada correctamente");
+            return back()->with('guardia_toast', "Salida de {$etiqueta} registrada correctamente");
         } catch (Exception $e) {
             return back()->with('guardia_error', $e->getMessage());
         }
@@ -116,13 +120,13 @@ class GuardiaController extends Controller
     }
 
     /**
-     * API AJAX: busca socios titulares y beneficiarios en Carnetización.
+     * API AJAX: busca socios titulares, beneficiarios y particulares en la base de datos.
      */
     public function buscarPersona(Request $request): JsonResponse
     {
         $termino = (string) $request->get('q', '');
         $modo = $request->get('modo');
-        $modoFiltro = in_array($modo, ['Socio', 'Beneficiario'], true) ? $modo : null;
+        $modoFiltro = in_array($modo, ['Socio', 'Beneficiario', 'Particular'], true) ? $modo : null;
 
         $resultados = $this->controlAccesoService->buscarPersonasCarnetizacion($termino, $modoFiltro);
 

@@ -1,7 +1,7 @@
 @props(['title' => 'Garaje · Guardia'])
 
 @php
-    $user = auth()->user();
+    $user = auth()->user()?->fresh(['guardiaTurno']) ?? auth()->user();
     $nombreUsuario = $user?->name ?? 'Guardia COE';
     $partesNombre = preg_split('/\s+/', trim($nombreUsuario)) ?: ['G'];
     $iniciales = strtoupper(
@@ -11,9 +11,22 @@
     );
 
     $horaActual = now()->hour;
+    $codigoTurnoActual = $horaActual >= 7 && $horaActual < 15
+        ? 'MANANA'
+        : ($horaActual >= 15 && $horaActual < 23 ? 'TARDE' : 'NOCHE');
     $turnoHorario = $horaActual >= 7 && $horaActual < 15
         ? '07:00 – 15:00'
         : ($horaActual >= 15 && $horaActual < 23 ? '15:00 – 23:00' : '23:00 – 07:00');
+
+    $turnoEnCurso = \Illuminate\Support\Facades\Schema::hasTable('guardia_turnos')
+        ? \App\Models\GuardiaTurno::with('usuario')->where('codigo', $codigoTurnoActual)->first()
+        : null;
+
+    $nombreEnCurso = $turnoEnCurso?->usuario?->name ?? $turnoEnCurso?->guardia_asignado;
+    $turnoAsignadoUsuario = $user?->guardiaTurno;
+    $perfilTurnoTexto = $user && $user->rol === 'GUARDIA'
+        ? ($turnoAsignadoUsuario ? "{$turnoAsignadoUsuario->nombre} · {$turnoAsignadoUsuario->horario}" : 'Sin turno asignado')
+        : "Turno actual · {$turnoHorario}";
 
     $fechaHoyTexto = now()->locale('es')->isoFormat('DD MMM YYYY');
 
@@ -422,7 +435,7 @@
                 </span>
                 <div class="min-w-0 flex-1">
                     <p class="truncate text-xs font-semibold text-white">{{ $nombreUsuario }}</p>
-                    <p class="mt-0.5 text-[10px] text-white/45">Turno {{ $turnoHorario }}</p>
+                    <p class="mt-0.5 text-[10px] text-white/45">{{ $perfilTurnoTexto }}</p>
                 </div>
                 <form method="POST" action="{{ route('logout') }}" class="shrink-0">
                     @csrf
@@ -478,8 +491,8 @@
                 </button>
                 <div class="hidden h-8 w-px bg-[#e1dfe0] sm:block"></div>
                 <div class="hidden text-right sm:block">
-                    <p class="text-xs font-semibold">Guardia activo</p>
-                    <p class="text-[10px] text-emerald-600">● En servicio</p>
+                    <p class="text-xs font-semibold">{{ ($nombreEnCurso && $nombreEnCurso !== 'Por asignar') ? $nombreEnCurso : $nombreUsuario }}</p>
+                    <p class="text-[10px] text-emerald-600">● {{ $turnoEnCurso?->nombre ?? 'En servicio' }} ({{ $turnoHorario }})</p>
                 </div>
             </div>
         </header>

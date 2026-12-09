@@ -63,8 +63,22 @@ class TurnoCierreService
 
     public function asignarGuardia(string $codigo, string $guardiaNombre): GuardiaTurno
     {
+        if ($guardiaNombre === 'Por asignar' || trim($guardiaNombre) === '') {
+            return $this->turnoRepo->actualizarGuardiaTurno($codigo, 'Por asignar', null);
+        }
+
         $user = User::where('name', $guardiaNombre)->where('rol', 'GUARDIA')->first();
-        return $this->turnoRepo->actualizarGuardiaTurno($codigo, $guardiaNombre, $user?->id);
+
+        if ($user) {
+            GuardiaTurno::where('user_id', $user->id)
+                ->where('codigo', '!=', $codigo)
+                ->update([
+                    'user_id' => null,
+                    'guardia_asignado' => 'Por asignar',
+                ]);
+        }
+
+        return $this->turnoRepo->actualizarGuardiaTurno($codigo, $user?->name ?? $guardiaNombre, $user?->id);
     }
 
     public function registrarRelevo(GuardarRelevoDTO $dto): GuardiaRelevo
@@ -119,7 +133,7 @@ class TurnoCierreService
 
             $ingresosSnap = $movimientosDia['ingresos']->map(fn (GuardiaMovimiento $m) => [
                 'hora' => $m->fecha_ingreso->format('H:i'),
-                'placa' => $m->placa,
+                'placa' => $m->placa_display,
                 'conductor' => $m->conductor,
                 'categoria' => $m->categoria,
                 'destino' => $m->destino,
@@ -127,13 +141,13 @@ class TurnoCierreService
 
             $salidasSnap = $movimientosDia['salidas']->map(fn (GuardiaMovimiento $m) => [
                 'hora' => $m->fecha_salida?->format('H:i') ?? '—',
-                'placa' => $m->placa,
+                'placa' => $m->placa_display,
                 'conductor' => $m->conductor,
                 'duracion' => $m->duracion_texto ?? $m->permanencia_actual,
             ])->values()->all();
 
             $dentroSnap = $movimientosDia['dentro']->map(fn (GuardiaMovimiento $m) => [
-                'placa' => $m->placa,
+                'placa' => $m->placa_display,
                 'conductor' => $m->conductor,
                 'ingreso' => $m->fecha_ingreso->format('H:i'),
                 'destino' => $m->destino,

@@ -96,12 +96,20 @@
                     <span>Búsqueda y Consultas</span>
                 </a>
 
+                <a href="{{ route('guardia.index') }}" 
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all {{ request()->routeIs('guardia.*') ? 'bg-[#FF0066] text-white shadow-md shadow-[#FF0066]/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/60' }}">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                    <span>Control de Guardia</span>
+                </a>
+
                 <!-- MÓDULO USUARIOS Y SEGURIDAD -->
                 <div class="pt-3 pb-1">
                     <span class="px-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-500">Sistema</span>
                 </div>
 
-                <a href="{{ route('usuarios.create', ['rol' => 'USUARIO']) }}" 
+                <a href="{{ route('usuarios.index') }}" 
                    class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all {{ request()->routeIs('usuarios.*') ? 'bg-[#FF0066] text-white shadow-md shadow-[#FF0066]/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/60' }}">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
@@ -209,6 +217,14 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                     </svg>
                     <span>Búsqueda y Consultas</span>
+                </a>
+
+                <a href="{{ route('guardia.index') }}" 
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all {{ request()->routeIs('guardia.*') ? 'bg-[#FF0066] text-white shadow-md shadow-[#FF0066]/30' : 'text-slate-400 hover:text-white hover:bg-slate-800/60' }}">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                    <span>Control de Guardia</span>
                 </a>
             @endif
         </nav>
