@@ -20,6 +20,25 @@ class EloquentUsuarioRepository extends BaseEloquentRepository implements Usuari
         return User::latest()->paginate($porPagina);
     }
 
+    public function listarFiltrados(?string $busqueda = null, ?string $rol = null, int $porPagina = 15): LengthAwarePaginator
+    {
+        $query = User::with('guardiaTurno');
+
+        if (!empty($busqueda)) {
+            $termino = trim($busqueda);
+            $query->where(function ($sub) use ($termino) {
+                $sub->where('name', 'ilike', "%{$termino}%")
+                    ->orWhere('email', 'ilike', "%{$termino}%");
+            });
+        }
+
+        if (!empty($rol) && $rol !== 'TODOS') {
+            $query->where('rol', $rol);
+        }
+
+        return $query->orderBy('name')->paginate($porPagina)->withQueryString();
+    }
+
     public function buscarPorId(int $id): ?User
     {
         return User::find($id);

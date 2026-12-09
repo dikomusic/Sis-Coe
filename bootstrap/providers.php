@@ -8,4 +8,5 @@ return [
     App\Modules\Consultas\Providers\ConsultasModuleServiceProvider::class,
     App\Modules\Seguridad\Providers\SeguridadModuleServiceProvider::class,
     App\Modules\Carnetizacion\Providers\CarnetizacionModuleServiceProvider::class,
+    App\Modules\Guardia\Providers\GuardiaModuleServiceProvider::class,
 ];

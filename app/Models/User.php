@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
@@ -42,5 +43,15 @@ class User extends Authenticatable
     public function isCajero(): bool
     {
         return in_array($this->rol, ['CAJERO', 'CAJAS', 'ADMIN']);
+    }
+
+    public function isGuardia(): bool
+    {
+        return in_array($this->rol, ['GUARDIA', 'ADMIN']);
+    }
+
+    public function guardiaTurno(): HasOne
+    {
+        return $this->hasOne(GuardiaTurno::class, 'user_id');
     }
 }
