@@ -137,3 +137,5 @@ Route::middleware('auth')->group(function () {
         Route::post('/api/registrar-particular', [CajasModuleController::class, 'registrarParticular'])->name('api.registrarParticular');
     });
 });
+
+require __DIR__.'/carnetizacion.php';
