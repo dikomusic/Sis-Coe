@@ -39,7 +39,8 @@
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Rol en el Sistema *</label>
                 <select name="rol" x-model="rolSeleccionado" class="block w-full rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 sm:text-xs py-2.5 px-3 focus:border-blue-600" required>
                     <option value="ADMIN">ADMIN - Acceso Total al ERP</option>
-                    <option value="GUARDIA">GUARDIA - Control de Garaje y Guardia</option>
+                    <option value="SUPERVISOR_GUARDIA" @selected($rolInicial === 'SUPERVISOR_GUARDIA')>SUPERVISOR_GUARDIA - Supervisor de Guardia (Panel, Informes, Turnos y Usuarios)</option>
+                    <option value="GUARDIA" @selected($rolInicial === 'GUARDIA')>GUARDIA - Control de Garaje y Guardia</option>
                     <option value="CAJERO">CAJERO - Ventanilla de Cobros e Inscripciones</option>
                     <option value="CAJAS">CAJAS - Operaciones de Caja</option>
                     <option value="USUARIO">USUARIO - Oficial / Carnetización</option>

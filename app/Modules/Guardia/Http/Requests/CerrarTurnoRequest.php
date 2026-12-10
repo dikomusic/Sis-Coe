@@ -15,7 +15,7 @@ class CerrarTurnoRequest extends FormRequest
     {
         return [
             'guardia_saliente' => 'required|string|max:120',
-            'guardia_entrante' => 'required|string|max:120',
+            'guardia_entrante' => 'nullable|string|max:120',
             'observaciones' => 'nullable|string|max:2000',
             'novedades_importantes' => 'nullable|string|max:2000',
             'rectifica_informe_id' => 'nullable|integer|exists:guardia_informes_turnos,id',

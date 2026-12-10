@@ -50,6 +50,26 @@ class User extends Authenticatable
         return in_array($this->rol, ['GUARDIA', 'ADMIN']);
     }
 
+    public function isSupervisorGuardia(): bool
+    {
+        return $this->rol === 'SUPERVISOR_GUARDIA';
+    }
+
+    public function puedeAccederGuardia(): bool
+    {
+        return in_array($this->rol, ['GUARDIA', 'SUPERVISOR_GUARDIA', 'ADMIN']);
+    }
+
+    public function puedeRegistrarIngresosGuardia(): bool
+    {
+        return in_array($this->rol, ['GUARDIA', 'ADMIN']);
+    }
+
+    public function puedeGestionarGuardia(): bool
+    {
+        return in_array($this->rol, ['SUPERVISOR_GUARDIA', 'ADMIN']);
+    }
+
     public function guardiaTurno(): HasOne
     {
         return $this->hasOne(GuardiaTurno::class, 'user_id');

@@ -5,8 +5,9 @@
         : null;
     $guardiaDefaultSaliente = ($usuarioActualNombre && $guardias->contains($usuarioActualNombre))
         ? $usuarioActualNombre
-        : ($guardiaEnCursoNombre ?? ($guardias->first() ?? 'Guardia saliente'));
-    $guardiaDefaultEntrante = $guardias->first(fn ($g) => $g !== $guardiaDefaultSaliente) ?? ($guardias->first() ?? 'Guardia entrante');
+        : ($guardiaEnCursoNombre ?? ($guardias->first() ?? ($usuarioActualNombre ?? 'Guardia de turno')));
+    $guardiaDefaultEntrante = $guardias->first(fn ($g) => $g !== $guardiaDefaultSaliente) ?? 'Por definir';
+    $puedeAsignarTurnos = auth()->user()?->puedeGestionarGuardia() ?? false;
 
     $informesJson = $informes->map(function ($inf) {
         return [
@@ -41,23 +42,22 @@
     $selectedReportInit = $informeSeleccionado ? ($informesJson[$informeSeleccionado->id] ?? null) : null;
 @endphp
 
-<x-guardia::layout title="Turnos y relevos">
+<x-guardia::layout title="Turnos e informes">
     <div x-data="{
         view: @js($view),
         closing: false,
-        delivered: false,
         outgoing: @js($guardiaDefaultSaliente),
         incoming: @js($guardiaDefaultEntrante),
         notes: '',
         important: '',
         selectedReport: @js($selectedReportInit),
     }">
-        <!-- Vista: Revisión antes de finalizar cierre de turno -->
+        <!-- Vista: Generar informe de cierre de turno -->
         <div x-show="closing" x-cloak>
             <x-guardia::page-title
                 eyebrow="Cierre de turno"
-                title="Revisión antes de finalizar"
-                description="Verifique la operación. Los vehículos pueden permanecer dentro después del cierre."
+                title="Generar informe de turno"
+                description="Verifique los registros del turno y añada observaciones antes de emitir el PDF definitivo."
             >
                 <x-slot:action>
                     <button type="button" @click="closing = false" class="btn-secondary">
@@ -74,25 +74,53 @@
                     <x-guardia::card class="p-5 sm:p-6">
                         <x-guardia::step-title
                             number="1"
-                            title="Responsables y horario"
-                            subtitle="Información del turno que será cerrado"
+                            title="Responsables y observaciones del cierre"
+                            subtitle="Información del turno que finaliza"
                         />
-                        <div class="mt-5 grid gap-5 sm:grid-cols-2">
+                        <div class="mt-5 grid gap-4 sm:grid-cols-2">
                             <div>
-                                <p class="text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Guardia saliente</p>
-                                <p class="mt-1 text-sm font-semibold text-[#26262b]" x-text="outgoing"></p>
+                                <label>Guardia que finaliza el turno *</label>
+                                <div class="mt-1.5">
+                                    <select x-model="outgoing">
+                                        @if(!$guardias->contains($guardiaDefaultSaliente))
+                                            <option value="{{ $guardiaDefaultSaliente }}">{{ $guardiaDefaultSaliente }}</option>
+                                        @endif
+                                        @foreach($guardias as $g)
+                                            <option value="{{ $g }}">{{ $g }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
                             <div>
-                                <p class="text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Guardia entrante</p>
-                                <p class="mt-1 text-sm font-semibold text-[#26262b]" x-text="incoming"></p>
+                                <label>Guardia entrante (opcional)</label>
+                                <div class="mt-1.5">
+                                    <select x-model="incoming">
+                                        <option value="Por definir">Por definir</option>
+                                        @foreach($guardias as $g)
+                                            <option value="{{ $g }}">{{ $g }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
                             <x-guardia::summary-line label="Fecha y horario" :value="$horarioTextoActual" />
                             <x-guardia::summary-line label="Turno" :value="$turnoActual['label']" />
+                            <div class="sm:col-span-2">
+                                <label>Observaciones del turno (opcional)</label>
+                                <div class="mt-1.5">
+                                    <textarea rows="3" x-model="notes" placeholder="Pendientes, novedades administrativas o llaves entregadas…"></textarea>
+                                </div>
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label>Novedades importantes (opcional)</label>
+                                <div class="mt-1.5">
+                                    <textarea rows="2" x-model="important" placeholder="Situaciones relevantes a destacar en el informe…"></textarea>
+                                </div>
+                            </div>
                         </div>
                     </x-guardia::card>
 
                     <x-guardia::card class="overflow-hidden">
-                        <x-guardia::section-header title="Registros incluidos" subtitle="Datos compartidos con la operación actual" />
+                        <x-guardia::section-header title="Registros incluidos" subtitle="Datos compartidos con la operación del día" />
                         <div class="grid grid-cols-2 gap-px bg-[#ece9ea] sm:grid-cols-4">
                             <div class="bg-white p-5 text-center">
                                 <p class="text-2xl font-bold">{{ $movimientosDia['ingresos']->count() }}</p>
@@ -104,35 +132,28 @@
                             </div>
                             <div class="bg-white p-5 text-center">
                                 <p class="text-2xl font-bold">{{ $movimientosDia['dentro']->count() }}</p>
-                                <p class="mt-1 text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Permanecen dentro</p>
+                                <p class="mt-1 text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Permanecen en sitio</p>
                             </div>
                             <div class="bg-white p-5 text-center">
                                 <p class="text-2xl font-bold">{{ $novedadesDia->count() }}</p>
                                 <p class="mt-1 text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Novedades</p>
                             </div>
                         </div>
-                        <div class="border-t border-[#ece9ea] p-5">
-                            <p class="text-xs font-bold">Observaciones y pendientes</p>
-                            <p class="mt-2 text-sm leading-6 text-[#6c6c75]" x-text="notes || 'Sin observaciones registradas para el relevo.'"></p>
-                            <div x-show="important.trim() !== ''" x-cloak class="mt-3 rounded-lg bg-[#fff8d8] p-3 text-xs text-[#6f5900]">
-                                <strong>Novedades importantes:</strong> <span x-text="important"></span>
-                            </div>
-                        </div>
                     </x-guardia::card>
 
                     <x-guardia::card class="overflow-hidden">
                         <x-guardia::section-header
-                            title="Vehículos que permanecerán dentro"
-                            :subtitle="$movimientosDia['dentro']->count() . ' vehículos serán informados al siguiente turno'"
+                            title="Vehículos / personas que permanecen en sitio"
+                            :subtitle="$movimientosDia['dentro']->count() . ' registros permanecerán abiertos tras emitir el informe'"
                         />
                         <div class="max-h-64 overflow-auto">
                             <table>
                                 <thead>
                                     <tr>
-                                        <th>Placa</th>
-                                        <th>Conductor</th>
+                                        <th>Placa / Modalidad</th>
+                                        <th>Persona / Conductor</th>
                                         <th>Ingreso</th>
-                                        <th>Destino</th>
+                                        <th>Lugar</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -145,7 +166,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="4" class="py-8 text-center text-xs text-[#6c6c75]">Ningún vehículo permanece dentro.</td>
+                                            <td colspan="4" class="py-8 text-center text-xs text-[#6c6c75]">Ningún registro permanece en sitio.</td>
                                         </tr>
                                     @endforelse
                                 </tbody>
@@ -162,7 +183,7 @@
                     </div>
                     <h3 class="mt-4 text-lg font-bold">Informe de cierre</h3>
                     <p class="mt-2 text-xs leading-5 text-[#6c6c75]">
-                        Al confirmar se generará un PDF institucional definitivo con todos los registros revisados.
+                        Al confirmar se generará el documento institucional definitivo y podrás descargar el PDF.
                     </p>
                     <div class="my-5 space-y-3 border-y border-[#ece9ea] py-5">
                         <div class="flex items-center gap-2 text-xs text-[#55555e]">
@@ -181,7 +202,7 @@
                             <svg class="h-[15px] w-[15px] text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
-                            Envío institucional automático
+                            Descarga directa en PDF
                         </div>
                     </div>
 
@@ -195,7 +216,7 @@
                             <svg class="h-[17px] w-[17px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5-3V7a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-3" />
                             </svg>
-                            Confirmar y generar PDF
+                            Confirmar y generar informe
                         </button>
                     </form>
 
@@ -206,44 +227,44 @@
             </div>
         </div>
 
-        <!-- Vista principal: Turnos y relevos / Informes de turnos -->
+        <!-- Vista principal: Turnos / Informes de turnos -->
         <div x-show="!closing">
             <x-guardia::page-title
                 eyebrow="Gestión de guardia"
-                title="Turnos y relevos"
-                description="Organice turnos, relevos y cierres con informes institucionales."
+                title="Turnos e informes"
+                description="Consulte la asignación de turnos y genere el informe institucional al finalizar su turno."
             >
                 <x-slot:action>
                     <button type="button" @click="closing = true" class="btn-primary">
                         <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5-3V7a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-3" />
                         </svg>
-                        Cerrar turno
+                        Cerrar turno y generar informe
                     </button>
                 </x-slot:action>
             </x-guardia::page-title>
 
-            <div class="mb-6 inline-flex rounded-xl border border-[#dedbdd] bg-white p-1">
+            <div class="mb-6 inline-flex rounded-xl border border-[#dedbdd] bg-white p-1 guardia-card">
                 <button
                     type="button"
                     @click="view = 'turnos'"
                     class="rounded-lg px-4 py-2 text-xs font-bold transition"
-                    :class="view === 'turnos' ? 'bg-[#19191e] text-white' : 'text-[#6c6c75]'"
+                    :class="view === 'turnos' ? 'bg-[#e30262] text-white' : 'text-[#6c6c75]'"
                 >
-                    Turnos y relevos
+                    Turnos
                 </button>
                 <button
                     type="button"
                     @click="view = 'informes'"
                     class="rounded-lg px-4 py-2 text-xs font-bold transition"
-                    :class="view === 'informes' ? 'bg-[#19191e] text-white' : 'text-[#6c6c75]'"
+                    :class="view === 'informes' ? 'bg-[#e30262] text-white' : 'text-[#6c6c75]'"
                 >
                     Informes de turnos
-                    <span class="ml-1 rounded-full bg-[#e30262] px-1.5 py-0.5 text-[9px] text-white">{{ $informes->count() }}</span>
+                    <span class="ml-1 rounded-full bg-[#19191e] px-1.5 py-0.5 text-[9px] text-white">{{ $informes->count() }}</span>
                 </button>
             </div>
 
-            <!-- Pestaña Turnos y relevos -->
+            <!-- Pestaña Turnos -->
             <div x-show="view === 'turnos'">
                 <!-- Resumen Turno Actual -->
                 <x-guardia::card class="mb-5 border-[#e30262]/30 bg-gradient-to-r from-[#19191e] to-[#26262e] p-5 text-white">
@@ -288,134 +309,37 @@
                                 </div>
                                 <p class="mt-5 text-xs font-semibold uppercase tracking-wider text-[#8c8c94]">{{ $shift->nombre }}</p>
                                 <p class="mt-1 text-xl font-bold">{{ $shift->horario }}</p>
-                                <form method="POST" action="{{ route('guardia.turnos.asignar') }}" class="mt-4 flex items-center gap-2 border-t border-[#ece9ea] pt-4">
-                                    @csrf
-                                    <input type="hidden" name="codigo" value="{{ $shift->codigo }}">
-                                    <svg class="h-[15px] w-[15px] shrink-0 text-[#8c8c94]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z" />
-                                    </svg>
-                                    <select
-                                        name="guardia_asignado"
-                                        onchange="this.form.submit()"
-                                        class="!border-0 !bg-transparent !p-0 text-sm"
-                                    >
-                                        <option value="Por asignar" @selected($shift->guardia_asignado === 'Por asignar')>Por asignar</option>
-                                        @foreach($guardias as $g)
-                                            <option value="{{ $g }}" @selected($shift->guardia_asignado === $g)>{{ $g }}</option>
-                                        @endforeach
-                                    </select>
-                                </form>
+
+                                @if($puedeAsignarTurnos)
+                                    <form method="POST" action="{{ route('guardia.turnos.asignar') }}" class="mt-4 flex items-center gap-2 border-t border-[#ece9ea] pt-4">
+                                        @csrf
+                                        <input type="hidden" name="codigo" value="{{ $shift->codigo }}">
+                                        <svg class="h-[15px] w-[15px] shrink-0 text-[#8c8c94]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z" />
+                                        </svg>
+                                        <select
+                                            name="guardia_asignado"
+                                            onchange="this.form.submit()"
+                                            class="!border-0 !bg-transparent !p-0 text-sm"
+                                        >
+                                            <option value="Por asignar" @selected($shift->guardia_asignado === 'Por asignar')>Por asignar</option>
+                                            @foreach($guardias as $g)
+                                                <option value="{{ $g }}" @selected($shift->guardia_asignado === $g)>{{ $g }}</option>
+                                            @endforeach
+                                        </select>
+                                    </form>
+                                @else
+                                    <div class="mt-4 flex items-center gap-2 border-t border-[#ece9ea] pt-4 text-sm font-medium">
+                                        <svg class="h-[15px] w-[15px] shrink-0 text-[#8c8c94]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z" />
+                                        </svg>
+                                        <span>{{ $shift->guardia_asignado }}</span>
+                                    </div>
+                                @endif
                             </div>
                         </x-guardia::card>
                     @endforeach
                 </div>
-
-                <!-- Registrar relevo -->
-                <x-guardia::card class="mt-5 p-5 sm:p-6">
-                    <x-guardia::step-title
-                        number="R"
-                        title="Registrar relevo"
-                        subtitle="Complete la entrega y recepción de la guardia"
-                    />
-
-                    <form method="POST" action="{{ route('guardia.relevos.store') }}" @submit="if (!delivered) { $event.preventDefault(); toastMessage = 'Primero debe confirmar la entrega del turno'; setTimeout(() => toastMessage = '', 3000); }">
-                        @csrf
-                        <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                            <div>
-                                <label>Guardia saliente</label>
-                                <div class="mt-1.5">
-                                    <select name="guardia_saliente" x-model="outgoing">
-                                        @foreach($guardias as $g)
-                                            <option value="{{ $g }}">{{ $g }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            </div>
-                            <div>
-                                <label>Guardia entrante *</label>
-                                <div class="mt-1.5">
-                                    <select name="guardia_entrante" x-model="incoming">
-                                        @foreach($guardias as $g)
-                                            <option value="{{ $g }}">{{ $g }}</option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label>Observaciones y pendientes</label>
-                                <div class="mt-1.5">
-                                    <textarea name="observaciones" rows="3" x-model="notes" placeholder="Pendientes, llaves entregadas, situaciones a considerar…"></textarea>
-                                </div>
-                            </div>
-                            <div class="sm:col-span-2">
-                                <label>Novedades importantes del turno</label>
-                                <div class="mt-1.5">
-                                    <textarea name="novedades_importantes" rows="3" x-model="important" placeholder="Situaciones que el guardia entrante debe conocer…"></textarea>
-                                </div>
-                            </div>
-                            <div class="grid gap-3 rounded-xl bg-[#f6f4f4] p-4 sm:col-span-2 sm:grid-cols-2">
-                                <x-guardia::summary-line label="Fecha del relevo" :value="now()->locale('es')->isoFormat('DD MMM YYYY')" />
-                                <div>
-                                    <p class="text-[10px] font-semibold uppercase tracking-wider text-[#8c8c94]">Hora del relevo</p>
-                                    <p class="mt-1 text-sm font-semibold text-[#26262b]" x-text="nowTime + ' (automática)'"></p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="mt-5 flex flex-wrap justify-end gap-3">
-                            <button
-                                type="button"
-                                @click="delivered = true; toastMessage = 'Entrega de turno confirmada'; setTimeout(() => toastMessage = '', 3000);"
-                                class="btn-secondary"
-                                :class="delivered ? '!border-emerald-500 !bg-emerald-50 !text-emerald-700' : ''"
-                            >
-                                <svg class="h-[17px] w-[17px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                <span x-text="delivered ? 'Entrega confirmada' : 'Confirmar entrega'"></span>
-                            </button>
-                            <button type="submit" class="btn-primary">
-                                <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm14 10v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-                                </svg>
-                                Confirmar recepción
-                            </button>
-                        </div>
-                    </form>
-                </x-guardia::card>
-
-                <!-- Historial de relevos -->
-                <x-guardia::card class="mt-5 overflow-hidden">
-                    <x-guardia::section-header title="Historial de relevos" subtitle="Entregas y recepciones anteriores" />
-                    <div class="overflow-x-auto">
-                        <table>
-                            <thead>
-                                <tr>
-                                    <th>Fecha y hora</th>
-                                    <th>Guardia saliente</th>
-                                    <th>Guardia entrante</th>
-                                    <th>Observaciones</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($relevos as $relief)
-                                    <tr>
-                                        <td class="font-semibold">{{ $relief->fecha_recepcion->locale('es')->isoFormat('DD MMM YYYY · HH:mm') }}</td>
-                                        <td>{{ $relief->guardia_saliente }}</td>
-                                        <td>{{ $relief->guardia_entrante }}</td>
-                                        <td class="max-w-md whitespace-normal">
-                                            {{ trim(($relief->observaciones ?: 'Sin pendientes.') . ' ' . ($relief->novedades_importantes ?? '')) }}
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="4" class="py-10 text-center text-sm text-[#6c6c75]">No hay relevos registrados aún.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </x-guardia::card>
             </div>
 
             <!-- Pestaña Informes de turnos -->
@@ -532,7 +456,7 @@
                 </div>
 
                 <div class="grid gap-5 p-4 lg:grid-cols-[1fr_300px]">
-                    <div class="min-h-[720px] bg-white p-7 shadow-sm sm:p-10">
+                    <div class="guardia-modal-surface min-h-[720px] bg-white p-7 shadow-sm sm:p-10">
                         <div class="border-b-4 border-[#e30262] bg-[#0b0b0d] p-6 text-white">
                             <p class="text-[10px] font-bold uppercase tracking-[.2em] text-[#fcc803]">Círculo de Oficiales del Ejército · COE</p>
                             <h2 class="mt-2 text-xl font-bold">Informe de cierre de turno – Garaje y Guardia</h2>
@@ -588,7 +512,7 @@
                         </div>
 
                         <div class="mt-7">
-                            <h3 class="text-xs font-bold uppercase tracking-wider">Observaciones del relevo</h3>
+                            <h3 class="text-xs font-bold uppercase tracking-wider">Observaciones del turno</h3>
                             <p class="mt-2 text-sm leading-6 text-[#6c6c75]" x-text="selectedReport.observaciones || 'Sin observaciones.'"></p>
                         </div>
 

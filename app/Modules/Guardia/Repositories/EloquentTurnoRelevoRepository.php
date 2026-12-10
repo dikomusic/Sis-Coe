@@ -89,16 +89,34 @@ class EloquentTurnoRelevoRepository extends BaseEloquentRepository implements Tu
 
     public function siguienteSecuenciaInforme(int $anio): int
     {
-        $count = GuardiaInformeTurno::whereYear('fecha_cierre', $anio)
+        $numeros = GuardiaInformeTurno::whereYear('fecha_cierre', $anio)
             ->whereNull('rectifica_numero')
             ->lockForUpdate()
-            ->count();
+            ->pluck('numero');
 
-        return $count + 1;
+        $maxSecuencia = 0;
+        foreach ($numeros as $numero) {
+            if (preg_match('/-(\d+)$/', (string) $numero, $coincidencia)) {
+                $maxSecuencia = max($maxSecuencia, (int) $coincidencia[1]);
+            }
+        }
+
+        return max($numeros->count(), $maxSecuencia) + 1;
     }
 
     public function contarRectificaciones(string $numeroOriginal): int
     {
-        return GuardiaInformeTurno::where('rectifica_numero', $numeroOriginal)->count();
+        $numeros = GuardiaInformeTurno::where('rectifica_numero', $numeroOriginal)
+            ->lockForUpdate()
+            ->pluck('numero');
+
+        $maxRect = 0;
+        foreach ($numeros as $numero) {
+            if (preg_match('/-R(\d+)$/', (string) $numero, $coincidencia)) {
+                $maxRect = max($maxRect, (int) $coincidencia[1]);
+            }
+        }
+
+        return max($numeros->count(), $maxRect);
     }
 }

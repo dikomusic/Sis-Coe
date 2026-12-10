@@ -2,7 +2,9 @@
 
 namespace App\Modules\Guardia\Http\Requests;
 
+use App\Modules\Guardia\Support\GuardiaCatalogos;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class GuardarVehiculoRequest extends FormRequest
 {
@@ -15,7 +17,7 @@ class GuardarVehiculoRequest extends FormRequest
     {
         return [
             'placa' => 'required|string|max:25',
-            'tipo' => 'required|in:Automóvil,Vagoneta,Camioneta,Motocicleta,Institucional',
+            'tipo' => ['required', Rule::in(GuardiaCatalogos::TIPOS_VEHICULO)],
             'marca' => 'required|string|max:80',
             'modelo' => 'required|string|max:80',
             'color' => 'required|string|max:50',

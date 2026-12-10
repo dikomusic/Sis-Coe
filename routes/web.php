@@ -17,6 +17,7 @@ use App\Modules\Consultas\Http\Controllers\ConsultaBeneficiarioController;
 use App\Modules\Consultas\Http\Controllers\ConsultaCredencialController;
 use App\Modules\Cajas\Http\Controllers\CajaController as CajasModuleController;
 use App\Modules\Guardia\Http\Controllers\GuardiaController;
+use App\Modules\Guardia\Http\Controllers\GuardiaUsuarioController;
 use App\Modules\Guardia\Http\Controllers\NovedadController;
 use App\Modules\Guardia\Http\Controllers\TurnoController;
 use App\Modules\Guardia\Http\Controllers\VehiculoGuardiaController;
@@ -40,7 +41,8 @@ Route::middleware('auth')->group(function () {
         $user = auth()->user();
         if ($user->isAdmin()) return redirect()->route('admin.dashboard');
         if ($user->isCajero()) return redirect()->route('cajas.index');
-        if ($user->isGuardia()) return redirect()->route('guardia.index');
+        if ($user->isSupervisorGuardia()) return redirect()->route('guardia.index');
+        if ($user->isGuardia()) return redirect()->route('guardia.control');
         if ($user->isUsuario()) return redirect()->route('usuario.dashboard');
         if ($user->isInvitado()) return redirect()->route('invitado.dashboard');
         return redirect()->route('consultas.index');
@@ -150,34 +152,52 @@ Route::middleware('auth')->group(function () {
     // ====================================================
     // MÓDULO GUARDIA (AISLADO)
     // ====================================================
-    Route::middleware('role:ADMIN,GUARDIA')->prefix('guardia')->name('guardia.')->group(function () {
-        Route::get('/', [GuardiaController::class, 'index'])->name('index');
-        Route::get('/ingreso', [GuardiaController::class, 'ingreso'])->name('ingreso');
-        Route::post('/ingreso', [GuardiaController::class, 'guardarIngreso'])->name('ingreso.store');
-        Route::get('/vehiculos-dentro', [GuardiaController::class, 'dentro'])->name('dentro');
-        Route::get('/salida', [GuardiaController::class, 'salida'])->name('salida');
-        Route::post('/salida/{id}/confirmar', [GuardiaController::class, 'confirmarSalida'])->name('salida.confirmar');
-        Route::get('/historial', [GuardiaController::class, 'historial'])->name('historial');
+    Route::prefix('guardia')->name('guardia.')->group(function () {
+        // Vistas de supervisión, panel, historial, informes y bitácora (ADMIN, GUARDIA, SUPERVISOR_GUARDIA)
+        Route::middleware('role:ADMIN,GUARDIA,SUPERVISOR_GUARDIA')->group(function () {
+            Route::get('/', [GuardiaController::class, 'index'])->name('index');
+            Route::get('/vehiculos-dentro', [GuardiaController::class, 'dentro'])->name('dentro');
+            Route::get('/historial', [GuardiaController::class, 'historial'])->name('historial');
+            Route::get('/exportar-excel', [GuardiaController::class, 'exportarExcel'])->name('exportar.excel');
+            Route::get('/exportar-pdf', [GuardiaController::class, 'exportarPdf'])->name('exportar.pdf');
 
-        Route::get('/gestion', [VehiculoGuardiaController::class, 'index'])->name('gestion');
-        Route::post('/gestion', [VehiculoGuardiaController::class, 'store'])->name('gestion.store');
-        Route::put('/gestion/{id}', [VehiculoGuardiaController::class, 'update'])->name('gestion.update');
+            Route::get('/gestion', [VehiculoGuardiaController::class, 'index'])->name('gestion');
+            Route::post('/gestion', [VehiculoGuardiaController::class, 'store'])->name('gestion.store');
+            Route::put('/gestion/{id}', [VehiculoGuardiaController::class, 'update'])->name('gestion.update');
 
-        Route::get('/novedades', [NovedadController::class, 'index'])->name('novedades');
-        Route::post('/novedades', [NovedadController::class, 'store'])->name('novedades.store');
+            Route::get('/novedades', [NovedadController::class, 'index'])->name('novedades');
+            Route::post('/novedades', [NovedadController::class, 'store'])->name('novedades.store');
 
-        Route::get('/turnos', [TurnoController::class, 'index'])->name('turnos');
-        Route::post('/turnos/asignar', [TurnoController::class, 'asignarGuardia'])->name('turnos.asignar');
-        Route::post('/relevos', [TurnoController::class, 'registrarRelevo'])->name('relevos.store');
-        Route::post('/turnos/cerrar', [TurnoController::class, 'cerrarTurno'])->name('turnos.cerrar');
-        Route::post('/informes/{id}/reintentar', [TurnoController::class, 'reintentarEnvio'])->name('informes.reintentar');
-        Route::post('/informes/{id}/whatsapp', [TurnoController::class, 'enviarWhatsapp'])->name('informes.whatsapp');
-        Route::post('/informes/{id}/rectificar', [TurnoController::class, 'rectificar'])->name('informes.rectificar');
-        Route::get('/informes/{id}/pdf', [TurnoController::class, 'descargarPdf'])->name('informes.pdf');
+            Route::get('/turnos', [TurnoController::class, 'index'])->name('turnos');
+            Route::post('/turnos/asignar', [TurnoController::class, 'asignarGuardia'])->name('turnos.asignar');
+            Route::post('/relevos', [TurnoController::class, 'registrarRelevo'])->name('relevos.store');
+            Route::post('/turnos/cerrar', [TurnoController::class, 'cerrarTurno'])->name('turnos.cerrar');
+            Route::post('/informes/{id}/reintentar', [TurnoController::class, 'reintentarEnvio'])->name('informes.reintentar');
+            Route::post('/informes/{id}/whatsapp', [TurnoController::class, 'enviarWhatsapp'])->name('informes.whatsapp');
+            Route::post('/informes/{id}/rectificar', [TurnoController::class, 'rectificar'])->name('informes.rectificar');
+            Route::get('/informes/{id}/pdf', [TurnoController::class, 'descargarPdf'])->name('informes.pdf');
+        });
 
-        // APIs AJAX internas del módulo Guardia
-        Route::get('/api/buscar-persona', [GuardiaController::class, 'buscarPersona'])->name('api.buscarPersona');
-        Route::get('/api/buscar-placa', [GuardiaController::class, 'buscarPlaca'])->name('api.buscarPlaca');
+        // Control operativo de ingresos y salidas (ADMIN y GUARDIA; bloqueado para SUPERVISOR_GUARDIA)
+        Route::middleware('role:ADMIN,GUARDIA')->group(function () {
+            Route::get('/control', [GuardiaController::class, 'control'])->name('control');
+            Route::get('/ingreso', [GuardiaController::class, 'ingreso'])->name('ingreso');
+            Route::post('/ingreso', [GuardiaController::class, 'guardarIngreso'])->name('ingreso.store');
+            Route::get('/salida', [GuardiaController::class, 'salida'])->name('salida');
+            Route::post('/salida/{id}/confirmar', [GuardiaController::class, 'confirmarSalida'])->name('salida.confirmar');
+
+            Route::get('/api/buscar-persona', [GuardiaController::class, 'buscarPersona'])->name('api.buscarPersona');
+            Route::get('/api/buscar-placa', [GuardiaController::class, 'buscarPlaca'])->name('api.buscarPlaca');
+        });
+
+        // Administración de usuarios de Guardia y asignación de turnos (ADMIN y SUPERVISOR_GUARDIA)
+        Route::middleware('role:ADMIN,SUPERVISOR_GUARDIA')->prefix('usuarios')->name('usuarios.')->group(function () {
+            Route::get('/', [GuardiaUsuarioController::class, 'index'])->name('index');
+            Route::post('/', [GuardiaUsuarioController::class, 'store'])->name('store');
+            Route::put('/{id}', [GuardiaUsuarioController::class, 'update'])->name('update');
+            Route::patch('/{id}/turno', [GuardiaUsuarioController::class, 'asignarTurno'])->name('turno');
+            Route::delete('/{id}', [GuardiaUsuarioController::class, 'destroy'])->name('destroy');
+        });
     });
 });
 

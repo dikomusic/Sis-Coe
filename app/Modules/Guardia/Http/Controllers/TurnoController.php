@@ -98,7 +98,7 @@ class TurnoController extends Controller
             $data = $request->validated();
             $informe = $this->turnoService->generarInformeCierre(
                 guardiaSaliente: $data['guardia_saliente'],
-                guardiaEntrante: $data['guardia_entrante'],
+                guardiaEntrante: trim((string) ($data['guardia_entrante'] ?? '')) ?: 'Por definir',
                 observaciones: $data['observaciones'] ?? null,
                 novedadesImportantes: $data['novedades_importantes'] ?? null,
                 userId: auth()->id(),

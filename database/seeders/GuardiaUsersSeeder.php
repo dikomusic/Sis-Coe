@@ -15,19 +15,19 @@ class GuardiaUsersSeeder extends Seeder
     {
         $guardias = [
             [
-                'name' => 'Guardia Puesto Principal',
+                'name' => 'Guardia 1',
                 'email' => 'guardia1@siscoe.bo',
                 'password' => 'Guardia2026*',
                 'rol' => 'GUARDIA',
             ],
             [
-                'name' => 'Guardia Portería Piscina',
+                'name' => 'Guardia 2',
                 'email' => 'guardia2@siscoe.bo',
                 'password' => 'Guardia2026*',
                 'rol' => 'GUARDIA',
             ],
             [
-                'name' => 'Guardia Control Vehicular',
+                'name' => 'Guardia 3',
                 'email' => 'guardia3@siscoe.bo',
                 'password' => 'Guardia2026*',
                 'rol' => 'GUARDIA',

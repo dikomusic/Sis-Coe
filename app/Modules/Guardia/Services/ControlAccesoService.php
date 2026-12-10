@@ -11,6 +11,7 @@ use App\Modules\Guardia\Contracts\MovimientoRepositoryInterface;
 use App\Modules\Guardia\Contracts\NovedadRepositoryInterface;
 use App\Modules\Guardia\Contracts\VehiculoGuardiaRepositoryInterface;
 use App\Modules\Guardia\DTOs\RegistrarIngresoDTO;
+use App\Modules\Guardia\Support\GuardiaCatalogos;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -58,15 +59,13 @@ class ControlAccesoService
                 }
 
                 $clavePlaca = GuardiaVehiculo::clavePlaca((string) $dto->placa);
-                if ($clavePlaca === '') {
-                    throw new Exception('Ingrese una placa válida.');
-                }
+                if ($clavePlaca !== '') {
+                    if ($this->movimientoRepo->buscarAbiertoPorPlacaNormalizada($clavePlaca)) {
+                        throw new Exception("La placa {$dto->placa} ya tiene un ingreso abierto.");
+                    }
 
-                if ($this->movimientoRepo->buscarAbiertoPorPlacaNormalizada($clavePlaca)) {
-                    throw new Exception("La placa {$dto->placa} ya tiene un ingreso abierto.");
+                    $vehiculoRegistrado = $this->vehiculoRepo->buscarPorPlacaNormalizada($clavePlaca);
                 }
-
-                $vehiculoRegistrado = $this->vehiculoRepo->buscarPorPlacaNormalizada($clavePlaca);
             }
 
             return $this->movimientoRepo->create([
@@ -143,8 +142,8 @@ class ControlAccesoService
                         'nombre' => $socio->persona?->nombre_completo ?? 'Sin nombre',
                         'telefono' => $socio->persona?->telf_cel ?? '',
                         'modo' => 'Socio',
-                        'categoria' => 'Socio activo',
-                        'grado' => $socio->gradoRel?->nombre ?? 'Civil',
+                        'categoria' => 'Socio',
+                        'grado' => GuardiaCatalogos::normalizarGrado($socio->gradoRel?->nombre),
                         'estado' => $socio->estado_socio ?? 'ACTIVO',
                         'detalle' => trim(($socio->gradoRel?->abreviatura ?? '') . ' · Socio Titular'),
                     ];
@@ -235,7 +234,7 @@ class ControlAccesoService
                 'color' => $vehiculo->color,
                 'propietario_vigente' => $vehiculo->propietario_vigente,
                 'telefono' => $vehiculo->telefono ?? '',
-                'grado' => $vehiculo->grado ?? 'Civil',
+                'grado' => GuardiaCatalogos::normalizarGrado($vehiculo->grado),
                 'conductores_autorizados' => $vehiculo->conductores_autorizados ?? [],
             ],
             'sugerencia_persona' => $personaSugerida,

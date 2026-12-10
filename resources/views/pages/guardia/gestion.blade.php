@@ -52,11 +52,9 @@
                         <label>Tipo de vehículo *</label>
                         <div class="mt-1.5">
                             <select name="tipo" x-model="form.tipo">
-                                <option value="Automóvil">Automóvil</option>
-                                <option value="Vagoneta">Vagoneta</option>
-                                <option value="Camioneta">Camioneta</option>
-                                <option value="Motocicleta">Motocicleta</option>
-                                <option value="Institucional">Institucional</option>
+                                @foreach(\App\Modules\Guardia\Support\GuardiaCatalogos::TIPOS_VEHICULO as $t)
+                                    <option value="{{ $t }}">{{ $t }}</option>
+                                @endforeach
                             </select>
                         </div>
                     </div>
@@ -94,12 +92,14 @@
                         <label>Grado en el COE</label>
                         <div class="mt-1.5">
                             <select name="grado" x-model="form.grado">
-                                <option value="Civil">Civil</option>
-                                @foreach($grados as $g)
-                                    <option value="{{ $g->nombre }}">
-                                        {{ $g->abreviatura ? "{$g->abreviatura} · {$g->nombre}" : $g->nombre }}
-                                    </option>
+                                @foreach(\App\Modules\Guardia\Support\GuardiaCatalogos::GRADOS_AGRUPADOS as $grupo => $listaGrados)
+                                    <optgroup label="{{ $grupo }}">
+                                        @foreach($listaGrados as $nombreGrado)
+                                            <option value="{{ $nombreGrado }}">{{ $nombreGrado }}</option>
+                                        @endforeach
+                                    </optgroup>
                                 @endforeach
+                                <option value="Civil">Civil</option>
                             </select>
                         </div>
                     </div>

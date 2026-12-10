@@ -35,7 +35,8 @@
                     title="Fecha hasta"
                 >
                 <select name="categoria" onchange="this.form.submit()">
-                    @foreach(['Todas', 'Socio activo', 'Beneficiario', 'Visitante', 'Particular', 'Invitado', 'Institucional'] as $cat)
+                    <option value="Todas" @selected(($filtros['categoria'] ?? 'Todas') === 'Todas')>Todas</option>
+                    @foreach(\App\Modules\Guardia\Support\GuardiaCatalogos::CATEGORIAS_VALIDAS as $cat)
                         <option value="{{ $cat }}" @selected(($filtros['categoria'] ?? 'Todas') === $cat)>{{ $cat }}</option>
                     @endforeach
                 </select>

@@ -46,6 +46,43 @@ class EloquentMovimientoRepository extends BaseEloquentRepository implements Mov
             ->count();
     }
 
+    public function contarEnSitioTotal(): int
+    {
+        return GuardiaMovimiento::where('estado', 'DENTRO')->count();
+    }
+
+    public function getMovimientosParaPanel(string $dia, ?string $q = null): Collection
+    {
+        $query = GuardiaMovimiento::query();
+        $texto = trim((string) $q);
+
+        if ($texto !== '') {
+            $query->where(function ($sub) use ($texto) {
+                $sub->where('placa', 'ilike', "%{$texto}%")
+                    ->orWhere('conductor', 'ilike', "%{$texto}%")
+                    ->orWhere('destino', 'ilike', "%{$texto}%")
+                    ->orWhere('grado', 'ilike', "%{$texto}%")
+                    ->orWhere('categoria', 'ilike', "%{$texto}%");
+            });
+        } else {
+            $hoy = now()->toDateString();
+            if ($dia === $hoy) {
+                $query->where(function ($sub) use ($dia) {
+                    $sub->whereDate('fecha_ingreso', $dia)
+                        ->orWhere('estado', 'DENTRO');
+                });
+            } else {
+                $query->whereDate('fecha_ingreso', $dia);
+            }
+        }
+
+        return $query
+            ->orderByRaw("CASE WHEN estado = 'DENTRO' THEN 0 ELSE 1 END")
+            ->orderByDesc('fecha_ingreso')
+            ->limit(250)
+            ->get();
+    }
+
     public function buscarAbiertoPorPlacaNormalizada(string $clavePlaca): ?GuardiaMovimiento
     {
         return GuardiaMovimiento::where('estado', 'DENTRO')

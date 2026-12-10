@@ -2,7 +2,9 @@
 
 namespace App\Modules\Guardia\Http\Requests;
 
+use App\Modules\Guardia\Support\GuardiaCatalogos;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class RegistrarIngresoRequest extends FormRequest
 {
@@ -22,11 +24,14 @@ class RegistrarIngresoRequest extends FormRequest
     {
         return [
             'con_vehiculo' => 'required|boolean',
-            'placa' => 'nullable|required_if:con_vehiculo,true|string|max:25',
+            'placa' => 'nullable|string|max:25',
             'conductor' => 'required|string|max:150',
             'grado' => 'nullable|string|max:80',
-            'categoria' => 'required|in:Socio activo,Beneficiario,Visitante,Particular,Invitado,Institucional',
-            'tipo_vehiculo' => 'nullable|required_if:con_vehiculo,true|in:Automóvil,Vagoneta,Camioneta,Motocicleta,Institucional,Peatonal',
+            'categoria' => ['required', Rule::in(GuardiaCatalogos::CATEGORIAS_VALIDAS)],
+            'tipo_vehiculo' => [
+                'nullable',
+                Rule::in(array_merge(GuardiaCatalogos::TIPOS_VEHICULO, ['Peatonal'])),
+            ],
             'destino' => 'required|string|max:150',
             'telefono' => 'nullable|string|max:30',
             'carnet_ci' => 'nullable|string|max:30',
@@ -38,10 +43,9 @@ class RegistrarIngresoRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'placa.required_if' => 'La placa del vehículo es obligatoria cuando ingresa con vehículo.',
-            'tipo_vehiculo.required_if' => 'El tipo de vehículo es obligatorio cuando ingresa con vehículo.',
-            'conductor.required' => 'Debe identificar o escribir el nombre del conductor / persona antes de continuar.',
-            'destino.required' => 'El destino es obligatorio.',
+            'conductor.required' => 'Debe identificar o escribir el nombre completo de la persona o conductor.',
+            'destino.required' => 'Debe seleccionar el lugar de ingreso o destino.',
+            'categoria.required' => 'Debe seleccionar una categoría.',
         ];
     }
 }

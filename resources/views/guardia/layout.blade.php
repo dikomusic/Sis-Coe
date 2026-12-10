@@ -26,20 +26,45 @@
     $turnoAsignadoUsuario = $user?->guardiaTurno;
     $perfilTurnoTexto = $user && $user->rol === 'GUARDIA'
         ? ($turnoAsignadoUsuario ? "{$turnoAsignadoUsuario->nombre} · {$turnoAsignadoUsuario->horario}" : 'Sin turno asignado')
-        : "Turno actual · {$turnoHorario}";
+        : ($user && $user->isSupervisorGuardia()
+            ? 'Supervisor de Guardia'
+            : "Turno actual · {$turnoHorario}");
 
     $fechaHoyTexto = now()->locale('es')->isoFormat('DD MMM YYYY');
 
     $navItems = [
         ['route' => 'guardia.index', 'match' => 'guardia.index', 'label' => 'Panel principal', 'icon' => 'bar-chart'],
-        ['route' => 'guardia.ingreso', 'match' => 'guardia.ingreso*', 'label' => 'Registrar ingreso', 'icon' => 'log-in'],
-        ['route' => 'guardia.dentro', 'match' => 'guardia.dentro*', 'label' => 'Vehículos dentro', 'icon' => 'parking'],
-        ['route' => 'guardia.salida', 'match' => 'guardia.salida*', 'label' => 'Registrar salida', 'icon' => 'log-out'],
-        ['route' => 'guardia.historial', 'match' => 'guardia.historial*', 'label' => 'Historial', 'icon' => 'history'],
-        ['route' => 'guardia.gestion', 'match' => 'guardia.gestion*', 'label' => 'Gestión de vehículos', 'icon' => 'car'],
-        ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'],
-        ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos y relevos', 'icon' => 'users'],
     ];
+
+    if ($user && $user->puedeRegistrarIngresosGuardia()) {
+        $navItems[] = [
+            'route' => 'guardia.control',
+            'match' => 'guardia.control*|guardia.ingreso*|guardia.salida*',
+            'label' => 'Ingresos y salidas',
+            'icon' => 'log-in',
+        ];
+    } else {
+        $navItems[] = [
+            'route' => 'guardia.dentro',
+            'match' => 'guardia.dentro*',
+            'label' => 'En sitio',
+            'icon' => 'parking',
+        ];
+    }
+
+    $navItems[] = ['route' => 'guardia.historial', 'match' => 'guardia.historial*', 'label' => 'Historial', 'icon' => 'history'];
+    $navItems[] = ['route' => 'guardia.gestion', 'match' => 'guardia.gestion*', 'label' => 'Gestión de vehículos', 'icon' => 'car'];
+    $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
+    $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
+
+    if ($user && $user->puedeGestionarGuardia()) {
+        $navItems[] = [
+            'route' => 'guardia.usuarios.index',
+            'match' => 'guardia.usuarios*',
+            'label' => 'Usuarios de Guardia',
+            'icon' => 'shield-users',
+        ];
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="es">
@@ -48,6 +73,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title }} - Garaje · Guardia COE</title>
+
+    <script>
+        (function () {
+            try {
+                if (localStorage.getItem('guardia_theme') === 'dark') {
+                    document.documentElement.classList.add('guardia-dark');
+                }
+            } catch (e) {}
+        })();
+    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -81,6 +116,7 @@
             background: #f6f4f4;
             color: #26262b;
             font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+            transition: background-color 0.2s, color 0.2s;
         }
 
         .guardia-form label {
@@ -101,7 +137,7 @@
             color: #26262b;
             font-size: 13px;
             outline: none;
-            transition: border-color 0.2s, box-shadow 0.2s;
+            transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s, color 0.2s;
         }
 
         .guardia-form input::placeholder,
@@ -199,7 +235,7 @@
             color: #45454d;
             font-size: 12px;
             font-weight: 700;
-            transition: background-color 0.2s;
+            transition: background-color 0.2s, border-color 0.2s, color 0.2s;
         }
 
         .btn-secondary:hover {
@@ -298,6 +334,144 @@
             background: #fde8f1;
         }
 
+        /* ================= MODO OSCURO SIRECOE ================= */
+        html.guardia-dark body {
+            background: #0b0b0d;
+            color: #f5f5f7;
+        }
+
+        html.guardia-dark header.guardia-header {
+            background: rgba(18, 18, 22, 0.95);
+            border-color: #2b2b34;
+        }
+
+        html.guardia-dark .guardia-card,
+        html.guardia-dark .guardia-modal-surface {
+            background: #18181d !important;
+            border-color: #2b2b34 !important;
+            color: #f5f5f7 !important;
+        }
+
+        html.guardia-dark .guardia-form label {
+            color: #d4d4d8;
+        }
+
+        html.guardia-dark .guardia-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.sr-only),
+        html.guardia-dark .guardia-form select,
+        html.guardia-dark .guardia-form textarea {
+            background: #121216;
+            border-color: #2f2f38;
+            color: #f5f5f7;
+            color-scheme: dark;
+        }
+
+        html.guardia-dark .guardia-form input::placeholder,
+        html.guardia-dark .guardia-form textarea::placeholder {
+            color: #71717a;
+        }
+
+        html.guardia-dark .guardia-form input:disabled,
+        html.guardia-dark .guardia-form select:disabled {
+            background: #141418;
+            color: #71717a;
+        }
+
+        html.guardia-dark .guardia-form select option,
+        html.guardia-dark .guardia-form select optgroup {
+            background: #18181d;
+            color: #f5f5f7;
+        }
+
+        html.guardia-dark .guardia-form select optgroup {
+            color: #e30262;
+            font-weight: 700;
+        }
+
+        html.guardia-dark .guardia-table th {
+            background: #141418;
+            color: #a1a1aa;
+        }
+
+        html.guardia-dark .guardia-table td {
+            border-top-color: #26262e;
+            color: #e4e4e7;
+        }
+
+        html.guardia-dark .guardia-table tbody tr:hover {
+            background: #1f1f27;
+        }
+
+        html.guardia-dark .btn-secondary {
+            background: #1f1f26;
+            border-color: #32323d;
+            color: #e4e4e7;
+        }
+
+        html.guardia-dark .btn-secondary:hover {
+            background: #272730;
+        }
+
+        html.guardia-dark .choice-card {
+            background: #141418;
+            border-color: #2f2f38;
+            color: #a1a1aa;
+        }
+
+        html.guardia-dark .choice-card strong {
+            color: #f5f5f7;
+        }
+
+        html.guardia-dark .choice-card:hover,
+        html.guardia-dark .choice-card.active {
+            border-color: #e30262;
+            background: rgba(227, 2, 98, 0.14);
+            color: #ff4d94;
+        }
+
+        html.guardia-dark .table-action {
+            background: #1f1f26;
+            border-color: #32323d;
+            color: #ff4d94;
+        }
+
+        html.guardia-dark .table-action:hover {
+            background: rgba(227, 2, 98, 0.18);
+            border-color: #e30262;
+        }
+
+        html.guardia-dark .text-\[\#17171b\],
+        html.guardia-dark .text-\[\#26262b\] {
+            color: #f5f5f7 !important;
+        }
+
+        html.guardia-dark .text-\[\#6c6c75\],
+        html.guardia-dark .text-\[\#55555e\] {
+            color: #a1a1aa !important;
+        }
+
+        html.guardia-dark .border-\[\#ece9ea\],
+        html.guardia-dark .border-\[\#e3e0e1\],
+        html.guardia-dark .border-\[\#e1dfe0\],
+        html.guardia-dark .border-\[\#dedbdd\] {
+            border-color: #2b2b34 !important;
+        }
+
+        html.guardia-dark .divide-\[\#ece9ea\] > :not([hidden]) ~ :not([hidden]) {
+            border-color: #2b2b34 !important;
+        }
+
+        html.guardia-dark .bg-\[\#f6f4f4\],
+        html.guardia-dark .bg-\[\#faf8f8\],
+        html.guardia-dark .bg-\[\#e9e6e7\],
+        html.guardia-dark .bg-white {
+            background-color: #18181d !important;
+        }
+
+        html.guardia-dark .bg-\[\#eeeef0\] {
+            background-color: #272730 !important;
+            color: #d4d4d8 !important;
+        }
+
         @media (max-width: 640px) {
             .guardia-table th,
             .guardia-table td {
@@ -308,11 +482,31 @@
     </style>
     @stack('styles')
 </head>
-<body class="min-h-screen bg-[#f6f4f4] text-[#26262b]" x-data="{ sidebarOpen: false, nowTime: '{{ now()->format('H:i') }}', toastMessage: @js(session('guardia_toast', '')) }" x-init="
-    setInterval(() => {
+<body class="min-h-screen bg-[#f6f4f4] text-[#26262b]" x-data="{
+    sidebarOpen: false,
+    darkMode: document.documentElement.classList.contains('guardia-dark'),
+    nowTime: '',
+    todayLabel: '',
+    toastMessage: @js(session('guardia_toast', '')),
+    syncClock() {
         const d = new Date();
-        nowTime = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    }, 15000);
+        this.nowTime = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        try {
+            this.todayLabel = new Intl.DateTimeFormat('es-BO', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+        } catch (e) {
+            this.todayLabel = @js($fechaHoyTexto);
+        }
+    },
+    toggleTheme() {
+        this.darkMode = !this.darkMode;
+        document.documentElement.classList.toggle('guardia-dark', this.darkMode);
+        try {
+            localStorage.setItem('guardia_theme', this.darkMode ? 'dark' : 'light');
+        } catch (e) {}
+    }
+}" x-init="
+    syncClock();
+    setInterval(() => syncClock(), 1000);
     if (toastMessage) {
         setTimeout(() => toastMessage = '', 3500);
     }
@@ -326,7 +520,7 @@
         class="fixed inset-0 z-40 bg-black/55 lg:hidden"
     ></div>
 
-    <!-- Sidebar exacto Figma Make -->
+    <!-- Sidebar -->
     <aside
         class="fixed inset-y-0 left-0 z-50 flex w-[260px] flex-col bg-[#19191e] text-white transition-transform duration-300 lg:translate-x-0"
         :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
@@ -341,7 +535,7 @@
                 <p class="text-[10px] font-semibold uppercase tracking-[.2em] text-[#fcc803]">
                     Círculo de Oficiales
                 </p>
-                <p class="mt-0.5 text-base font-bold">Garaje · Guardia</p>
+                <p class="mt-0.5 text-base font-bold">SIRECOE · Guardia</p>
             </div>
             <button type="button" class="ml-auto text-white/60 lg:hidden" @click="sidebarOpen = false" aria-label="Cerrar menú">
                 <svg class="h-[22px] w-[22px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -356,7 +550,10 @@
 
         <nav class="mt-2 flex-1 space-y-1 overflow-y-auto px-3">
             @foreach($navItems as $item)
-                @php $isActive = request()->routeIs($item['match']); @endphp
+                @php
+                    $patterns = explode('|', $item['match']);
+                    $isActive = request()->routeIs(...$patterns);
+                @endphp
                 <a
                     href="{{ route($item['route']) }}"
                     class="group flex w-full items-center gap-3 rounded-lg px-3.5 py-3 text-left text-[13px] font-medium transition {{ $isActive ? 'bg-[#e30262] text-white shadow-lg shadow-[#e30262]/15' : 'text-white/65 hover:bg-white/[.06] hover:text-white' }}"
@@ -369,18 +566,13 @@
                             @break
                         @case('log-in')
                             <svg class="h-[19px] w-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="{{ $isActive ? '2.3' : '1.9' }}">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
                             </svg>
                             @break
                         @case('parking')
                             <svg class="h-[19px] w-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="{{ $isActive ? '2.3' : '1.9' }}">
                                 <circle cx="12" cy="12" r="9" />
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M10 16V8h3a2.5 2.5 0 010 5h-3" />
-                            </svg>
-                            @break
-                        @case('log-out')
-                            <svg class="h-[19px] w-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="{{ $isActive ? '2.3' : '1.9' }}">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
                             </svg>
                             @break
                         @case('history')
@@ -401,6 +593,11 @@
                         @case('users')
                             <svg class="h-[19px] w-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="{{ $isActive ? '2.3' : '1.9' }}">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zm14 10v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+                            </svg>
+                            @break
+                        @case('shield-users')
+                            <svg class="h-[19px] w-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="{{ $isActive ? '2.3' : '1.9' }}">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                             </svg>
                             @break
                     @endswitch
@@ -455,7 +652,7 @@
 
     <!-- Main wrapper -->
     <div class="min-h-screen lg:pl-[260px]">
-        <header class="sticky top-0 z-30 flex h-[70px] items-center border-b border-[#e1dfe0] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-9">
+        <header class="guardia-header sticky top-0 z-30 flex h-[70px] items-center border-b border-[#e1dfe0] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-9">
             <button
                 type="button"
                 @click="sidebarOpen = true"
@@ -474,20 +671,38 @@
                     <line x1="8" y1="2" x2="8" y2="6" />
                     <line x1="3" y1="10" x2="21" y2="10" />
                 </svg>
-                <span class="capitalize">{{ $fechaHoyTexto }}</span>
+                <span class="capitalize" x-text="todayLabel || @js($fechaHoyTexto)">{{ $fechaHoyTexto }}</span>
             </div>
 
-            <div class="ml-auto flex items-center gap-3">
+            <div class="ml-auto flex items-center gap-2.5 sm:gap-3">
+                <!-- Toggle Modo Oscuro / Modo Claro (estilo SIRECOE) -->
                 <button
                     type="button"
-                    @click="const d = new Date(); nowTime = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')"
+                    @click="toggleTheme()"
+                    class="inline-flex items-center gap-1.5 rounded-full border border-[#fcc803]/70 bg-[#19191e] px-3 py-1.5 text-xs font-bold text-[#fcc803] transition hover:brightness-110"
+                    :title="darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                >
+                    <svg x-show="darkMode" x-cloak class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <circle cx="12" cy="12" r="4" />
+                        <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                    </svg>
+                    <svg x-show="!darkMode" class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                    </svg>
+                    <span x-text="darkMode ? 'Modo claro' : 'Modo oscuro'">Modo oscuro</span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="syncClock()"
                     class="flex items-center gap-2 rounded-lg bg-[#f6f4f4] px-3 py-2 text-sm font-semibold text-[#26262b]"
+                    title="Hora del dispositivo"
                 >
                     <svg class="h-4 w-4 text-[#e30262]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <circle cx="12" cy="12" r="10" />
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6l4 2" />
                     </svg>
-                    <span x-text="nowTime">{{ now()->format('H:i') }}</span>
+                    <span x-text="nowTime || '{{ now()->format('H:i') }}'">{{ now()->format('H:i') }}</span>
                 </button>
                 <div class="hidden h-8 w-px bg-[#e1dfe0] sm:block"></div>
                 <div class="hidden text-right sm:block">

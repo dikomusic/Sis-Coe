@@ -25,14 +25,17 @@
                     >
                 </div>
                 <select name="categoria" onchange="this.form.submit()">
-                    @foreach(['Todas', 'Socio activo', 'Beneficiario', 'Visitante', 'Particular', 'Invitado', 'Institucional'] as $cat)
+                    <option value="Todas" @selected(($filtros['categoria'] ?? 'Todas') === 'Todas')>Todas</option>
+                    @foreach(\App\Modules\Guardia\Support\GuardiaCatalogos::CATEGORIAS_VALIDAS as $cat)
                         <option value="{{ $cat }}" @selected(($filtros['categoria'] ?? 'Todas') === $cat)>{{ $cat }}</option>
                     @endforeach
                 </select>
                 <select name="tipo" onchange="this.form.submit()">
-                    @foreach(['Todos', 'Automóvil', 'Vagoneta', 'Camioneta', 'Motocicleta', 'Institucional', 'Peatonal'] as $tipo)
+                    <option value="Todos" @selected(($filtros['tipo'] ?? 'Todos') === 'Todos')>Todos</option>
+                    @foreach(\App\Modules\Guardia\Support\GuardiaCatalogos::TIPOS_VEHICULO as $tipo)
                         <option value="{{ $tipo }}" @selected(($filtros['tipo'] ?? 'Todos') === $tipo)>{{ $tipo }}</option>
                     @endforeach
+                    <option value="Peatonal" @selected(($filtros['tipo'] ?? 'Todos') === 'Peatonal')>Peatonal</option>
                 </select>
                 <button type="submit" class="btn-secondary justify-center">Filtrar</button>
             </form>
@@ -97,12 +100,14 @@
                                             </svg>
                                             Detalle
                                         </button>
-                                        <button type="button" @click="exitItem = @js($payload)" class="table-action">
-                                            <svg class="h-[15px] w-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
-                                            </svg>
-                                            Registrar salida
-                                        </button>
+                                        @if(auth()->user()?->puedeRegistrarIngresosGuardia())
+                                            <button type="button" @click="exitItem = @js($payload)" class="table-action">
+                                                <svg class="h-[15px] w-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                                                </svg>
+                                                Registrar salida
+                                            </button>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>
