@@ -1,10 +1,21 @@
 <x-guardia::layout title="Historial">
-    <div x-data="{ detailItem: null }">
+    @php
+        $esSupervisor = auth()->user()?->puedeGestionarGuardia() ?? false;
+    @endphp
+    <div x-data="{ detailItem: null, showLimpieza: false }">
         <x-guardia::page-title
             eyebrow="Consultas"
             title="Historial de movimientos"
             description="Consulte los ingresos y salidas registrados."
-        />
+        >
+            @if($esSupervisor && $movimientos->isNotEmpty())
+                <x-slot:action>
+                    <button type="button" @click="showLimpieza = true" class="btn-secondary !border-red-300 !text-red-700 hover:!bg-red-50">
+                        Vaciar historial
+                    </button>
+                </x-slot:action>
+            @endif
+        </x-guardia::page-title>
 
         <x-guardia::card class="overflow-hidden">
             <form method="GET" action="{{ route('guardia.historial') }}" class="grid gap-3 border-b border-[#ece9ea] p-4 md:grid-cols-2 xl:grid-cols-[1fr_155px_155px_175px_190px_auto]">
@@ -170,5 +181,46 @@
                 </div>
             </div>
         </div>
+
+        @if($esSupervisor)
+            <!-- Modal Vaciar Historial (Supervisor / Admin) -->
+            <div x-show="showLimpieza" x-cloak class="fixed inset-0 z-[75] grid place-items-center bg-black/60 p-4">
+                <div class="guardia-modal-surface w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" @click.outside="showLimpieza = false">
+                    <div class="flex items-center justify-between bg-[#19191e] px-5 py-4 text-white">
+                        <div>
+                            <p class="text-[10px] uppercase tracking-[.18em] text-[#fcc803]">Mantenimiento de base de datos</p>
+                            <h2 class="mt-0.5 text-base font-bold">Vaciar historial de movimientos</h2>
+                        </div>
+                        <button type="button" @click="showLimpieza = false" class="text-white/60 hover:text-white">✕</button>
+                    </div>
+                    <form method="POST" action="{{ route('guardia.historial.vaciar') }}" class="space-y-4 p-5" onsubmit="return confirm('¿Confirmar la eliminación de los movimientos cerrados seleccionados? Los vehículos que siguen dentro no se eliminarán.');">
+                        @csrf
+                        <p class="text-xs leading-5 text-[#6c6c75]">
+                            Solo se eliminarán movimientos ya cerrados (<strong>SALIO</strong>). Los vehículos o personas que siguen en sitio permanecen intactos.
+                        </p>
+                        <div class="space-y-2 text-xs">
+                            <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#dedbdd] p-3">
+                                <input type="radio" name="alcance" value="antiguos_30" checked class="mt-0.5">
+                                <span>
+                                    <strong class="block text-[#26262b]">Cerrados mayores a 30 días</strong>
+                                    <span class="text-[#6c6c75]">Conserva el último mes de historial.</span>
+                                </span>
+                            </label>
+                            <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/60 p-3">
+                                <input type="radio" name="alcance" value="todos_cerrados" class="mt-0.5">
+                                <span>
+                                    <strong class="block text-red-700">Vaciar todo el historial cerrado</strong>
+                                    <span class="text-red-600">Elimina todos los movimientos con salida ya registrada.</span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" @click="showLimpieza = false" class="btn-secondary">Cancelar</button>
+                            <button type="submit" class="btn-primary !bg-red-600 hover:!bg-red-700">Confirmar limpieza</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
     </div>
 </x-guardia::layout>

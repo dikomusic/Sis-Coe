@@ -24,46 +24,55 @@
 
     $nombreEnCurso = $turnoEnCurso?->usuario?->name ?? $turnoEnCurso?->guardia_asignado;
     $turnoAsignadoUsuario = $user?->guardiaTurno;
-    $perfilTurnoTexto = $user && $user->rol === 'GUARDIA'
-        ? ($turnoAsignadoUsuario ? "{$turnoAsignadoUsuario->nombre} · {$turnoAsignadoUsuario->horario}" : 'Sin turno asignado')
-        : ($user && $user->isSupervisorGuardia()
-            ? 'Supervisor de Guardia'
-            : "Turno actual · {$turnoHorario}");
+    $estadoHorario = $user?->estadoHorarioGuardia() ?? ['en_horario' => true, 'mensaje' => null, 'horario' => null];
+    $enHorarioGuardia = (bool) ($estadoHorario['en_horario'] ?? true);
+
+    $perfilTurnoTexto = match (true) {
+        $user && $user->isGuardiaSalonero() => 'Turno Salonero · 08:30 – 17:30',
+        $user && $user->rol === 'GUARDIA' => ($turnoAsignadoUsuario ? "{$turnoAsignadoUsuario->nombre} · {$turnoAsignadoUsuario->horario}" : 'Sin turno asignado'),
+        $user && $user->isSupervisorGuardia() => 'Supervisor de Guardia',
+        default => "Turno actual · {$turnoHorario}",
+    };
 
     $fechaHoyTexto = now()->locale('es')->isoFormat('DD MMM YYYY');
 
-    $navItems = [
-        ['route' => 'guardia.index', 'match' => 'guardia.index', 'label' => 'Panel principal', 'icon' => 'bar-chart'],
-    ];
+    $navItems = [];
 
-    if ($user && $user->puedeRegistrarIngresosGuardia()) {
-        $navItems[] = [
-            'route' => 'guardia.control',
-            'match' => 'guardia.control*|guardia.ingreso*|guardia.salida*',
-            'label' => 'Ingresos y salidas',
-            'icon' => 'log-in',
-        ];
+    if ($user && $user->isGuardiaSalonero()) {
+        $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
+        $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
     } else {
-        $navItems[] = [
-            'route' => 'guardia.dentro',
-            'match' => 'guardia.dentro*',
-            'label' => 'En sitio',
-            'icon' => 'parking',
-        ];
-    }
+        $navItems[] = ['route' => 'guardia.index', 'match' => 'guardia.index', 'label' => 'Panel principal', 'icon' => 'bar-chart'];
 
-    $navItems[] = ['route' => 'guardia.historial', 'match' => 'guardia.historial*', 'label' => 'Historial', 'icon' => 'history'];
-    $navItems[] = ['route' => 'guardia.gestion', 'match' => 'guardia.gestion*', 'label' => 'Gestión de vehículos', 'icon' => 'car'];
-    $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
-    $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
+        if ($user && $user->puedeRegistrarIngresosGuardia()) {
+            $navItems[] = [
+                'route' => 'guardia.control',
+                'match' => 'guardia.control*|guardia.ingreso*|guardia.salida*',
+                'label' => 'Ingresos y salidas',
+                'icon' => 'log-in',
+            ];
+        } else {
+            $navItems[] = [
+                'route' => 'guardia.dentro',
+                'match' => 'guardia.dentro*',
+                'label' => 'En sitio',
+                'icon' => 'parking',
+            ];
+        }
 
-    if ($user && $user->puedeGestionarGuardia()) {
-        $navItems[] = [
-            'route' => 'guardia.usuarios.index',
-            'match' => 'guardia.usuarios*',
-            'label' => 'Usuarios de Guardia',
-            'icon' => 'shield-users',
-        ];
+        $navItems[] = ['route' => 'guardia.historial', 'match' => 'guardia.historial*', 'label' => 'Historial', 'icon' => 'history'];
+        $navItems[] = ['route' => 'guardia.gestion', 'match' => 'guardia.gestion*', 'label' => 'Gestión de vehículos', 'icon' => 'car'];
+        $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
+        $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
+
+        if ($user && $user->puedeGestionarGuardia()) {
+            $navItems[] = [
+                'route' => 'guardia.usuarios.index',
+                'match' => 'guardia.usuarios*',
+                'label' => 'Usuarios de Guardia',
+                'icon' => 'shield-users',
+            ];
+        }
     }
 @endphp
 <!DOCTYPE html>
@@ -713,6 +722,18 @@
         </header>
 
         <main class="guardia-form guardia-table mx-auto max-w-[1500px] px-4 py-6 sm:px-6 md:py-8 lg:px-9">
+            @if(! $enHorarioGuardia && $estadoHorario['mensaje'])
+                <div class="mb-5 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
+                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <div>
+                        <p class="font-bold">Modo solo lectura · Fuera de horario</p>
+                        <p class="mt-0.5 text-xs">{{ $estadoHorario['mensaje'] }}</p>
+                    </div>
+                </div>
+            @endif
+
             @if(session('guardia_error'))
                 <div class="mb-5 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">
                     <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">

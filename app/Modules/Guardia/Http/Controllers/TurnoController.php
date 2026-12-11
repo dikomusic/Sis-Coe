@@ -3,6 +3,7 @@
 namespace App\Modules\Guardia\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\GuardiaInformeTurno;
 use App\Models\User;
 use App\Modules\Guardia\Contracts\MovimientoRepositoryInterface;
 use App\Modules\Guardia\Contracts\NovedadRepositoryInterface;
@@ -30,20 +31,39 @@ class TurnoController extends Controller
 
     public function index(Request $request): View
     {
+        $user = auth()->user();
+        $esSalonero = $user?->isGuardiaSalonero() ?? false;
+
         $view = $request->get('tab') === 'informes' ? 'informes' : 'turnos';
         $turnos = $this->turnoRepo->listarTurnos();
-        $turnoActual = $this->turnoService->turnoActualInfo();
-        $horarioTextoActual = $this->turnoService->horarioTextoTurno($turnoActual['label']);
-        $turnoEnCurso = $turnos->firstWhere('codigo', $turnoActual['codigo']);
-        $miTurno = auth()->user()?->fresh('guardiaTurno')?->guardiaTurno;
-        $guardias = User::where('rol', 'GUARDIA')->orderBy('name')->pluck('name');
-        $relevos = $this->turnoRepo->listarRelevos(20);
+        $turnoActual = $esSalonero
+            ? ['codigo' => 'SALONERO', 'label' => 'Turno Salonero', 'time' => '08:30 – 17:30', 'index' => 3]
+            : $this->turnoService->turnoActualInfo();
+        $horarioTextoActual = $esSalonero
+            ? now()->locale('es')->isoFormat('DD MMM YYYY') . ' · 08:30 – 17:30'
+            : $this->turnoService->horarioTextoTurno($turnoActual['label']);
+        $turnoEnCurso = $esSalonero ? null : $turnos->firstWhere('codigo', $turnoActual['codigo']);
+        $miTurno = $user?->fresh('guardiaTurno')?->guardiaTurno;
+        $guardias = User::whereIn('rol', ['GUARDIA', 'GUARDIA_SALONERO'])->orderBy('name')->pluck('name');
+        $relevos = collect();
 
         $filtros = $request->only(['fecha', 'turno', 'guardia']);
+        if ($esSalonero) {
+            $filtros['turno'] = 'Turno Salonero';
+        }
         $informes = $this->turnoRepo->listarInformes($filtros);
 
-        $movimientosDia = $this->movimientoRepo->getMovimientosDelDia();
+        $movimientosDia = $esSalonero
+            ? ['ingresos' => collect(), 'salidas' => collect(), 'dentro' => collect()]
+            : $this->movimientoRepo->getMovimientosDelDia();
+
         $novedadesDia = $this->novedadRepo->getDelDia();
+        if ($esSalonero && $user) {
+            $novedadesDia = $novedadesDia->filter(function ($n) use ($user) {
+                return (int) $n->user_id === (int) $user->id || ($n->usuario?->rol === 'GUARDIA_SALONERO');
+            })->values();
+        }
+
         $capacidad = ControlAccesoService::CAPACIDAD_GARAJE;
 
         $informeSeleccionado = $request->filled('informe')
@@ -52,6 +72,7 @@ class TurnoController extends Controller
 
         return view('pages.guardia.turnos', compact(
             'view',
+            'esSalonero',
             'turnos',
             'turnoActual',
             'turnoEnCurso',
@@ -167,5 +188,22 @@ class TurnoController extends Controller
             ->setPaper('letter', 'portrait');
 
         return $pdf->download("{$informe->numero}.pdf");
+    }
+
+    public function vaciarInformes(Request $request): RedirectResponse
+    {
+        $alcance = $request->validate([
+            'alcance' => 'required|in:antiguos_30,todos',
+        ])['alcance'];
+
+        $query = $alcance === 'antiguos_30'
+            ? GuardiaInformeTurno::where('fecha_cierre', '<', now()->subDays(30)->toDateString())
+            : GuardiaInformeTurno::query();
+
+        $eliminados = $query->delete();
+
+        return redirect()
+            ->route('guardia.turnos', ['tab' => 'informes'])
+            ->with('guardia_toast', "Se eliminaron {$eliminados} informes de turnos de la base de datos");
     }
 }

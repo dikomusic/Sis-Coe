@@ -33,6 +33,8 @@ class LoginController extends Controller
                 return redirect()->route('cajas.index');
             } elseif ($user->isSupervisorGuardia()) {
                 return redirect()->route('guardia.index');
+            } elseif ($user->isGuardiaSalonero()) {
+                return redirect()->route('guardia.novedades');
             } elseif ($user->isGuardia()) {
                 return redirect()->route('guardia.control');
             } elseif ($user->isUsuario()) {

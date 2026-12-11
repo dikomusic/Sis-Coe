@@ -3,6 +3,7 @@
 namespace App\Modules\Guardia\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Models\GuardiaMovimiento;
 use App\Modules\Guardia\Contracts\MovimientoRepositoryInterface;
 use App\Modules\Guardia\Contracts\VehiculoGuardiaRepositoryInterface;
 use App\Modules\Guardia\DTOs\RegistrarIngresoDTO;
@@ -249,5 +250,26 @@ class GuardiaController extends Controller
         $resultado = $this->controlAccesoService->buscarPorPlaca($placa);
 
         return response()->json($resultado);
+    }
+
+    /**
+     * Limpia registros cerrados del historial para liberar espacio (solo ADMIN / SUPERVISOR_GUARDIA).
+     */
+    public function vaciarHistorial(Request $request): RedirectResponse
+    {
+        $alcance = $request->validate([
+            'alcance' => 'required|in:antiguos_30,todos_cerrados',
+        ])['alcance'];
+
+        $query = GuardiaMovimiento::where('estado', 'SALIO');
+        if ($alcance === 'antiguos_30') {
+            $query->where('fecha_ingreso', '<', now()->subDays(30));
+        }
+
+        $eliminados = $query->delete();
+
+        return redirect()
+            ->route('guardia.historial')
+            ->with('guardia_toast', "Se eliminaron {$eliminados} movimientos cerrados (los registros activos en sitio se conservaron)");
     }
 }

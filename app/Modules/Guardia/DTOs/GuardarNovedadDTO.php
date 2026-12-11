@@ -2,6 +2,8 @@
 
 namespace App\Modules\Guardia\DTOs;
 
+use Illuminate\Http\UploadedFile;
+
 class GuardarNovedadDTO
 {
     public function __construct(
@@ -10,10 +12,12 @@ class GuardarNovedadDTO
         public string $responsable,
         public ?string $vehiculoPlaca = null,
         public ?string $observacionesAdicionales = null,
+        public ?string $fotoComprimida = null,
+        public ?UploadedFile $fotoArchivo = null,
         public ?int $userId = null,
     ) {}
 
-    public static function fromRequest(array $data, ?int $userId = null): self
+    public static function fromRequest(array $data, ?int $userId = null, ?UploadedFile $fotoArchivo = null): self
     {
         return new self(
             tipo: trim((string) $data['tipo']),
@@ -23,6 +27,8 @@ class GuardarNovedadDTO
             observacionesAdicionales: !empty($data['observaciones_adicionales'])
                 ? trim((string) $data['observaciones_adicionales'])
                 : null,
+            fotoComprimida: !empty($data['foto_comprimida']) ? trim((string) $data['foto_comprimida']) : null,
+            fotoArchivo: $fotoArchivo,
             userId: $userId,
         );
     }

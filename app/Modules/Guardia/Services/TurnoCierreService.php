@@ -110,13 +110,20 @@ class TurnoCierreService
             $userId,
             $rectificaInformeId
         ) {
-            $turnoActual = $this->turnoActualInfo();
             $anio = now()->year;
             $original = $rectificaInformeId ? $this->turnoRepo->buscarInforme($rectificaInformeId) : null;
 
             if ($rectificaInformeId && !$original) {
                 throw new Exception('El informe original a rectificar no existe.');
             }
+
+            $usuarioCierre = $userId ? User::find($userId) : null;
+            $esSalonero = ($usuarioCierre?->isGuardiaSalonero() ?? false)
+                || ($original?->turno === 'Turno Salonero');
+
+            $turnoActual = $esSalonero
+                ? ['codigo' => 'SALONERO', 'label' => 'Turno Salonero', 'time' => '08:30 – 17:30', 'index' => 3]
+                : $this->turnoActualInfo();
 
             if ($original) {
                 $rectificaciones = $this->turnoRepo->contarRectificaciones($original->numero) + 1;
@@ -128,36 +135,50 @@ class TurnoCierreService
                 $observacionesTexto = $observaciones;
             }
 
-            $movimientosDia = $this->movimientoRepo->getMovimientosDelDia();
             $novedadesDia = $this->novedadRepo->getDelDia();
+            if ($esSalonero) {
+                $novedadesDia = $novedadesDia->filter(function (GuardiaNovedad $n) use ($userId) {
+                    return ($userId && (int) $n->user_id === (int) $userId)
+                        || ($n->usuario?->rol === 'GUARDIA_SALONERO');
+                })->values();
+            }
 
-            $ingresosSnap = $movimientosDia['ingresos']->map(fn (GuardiaMovimiento $m) => [
-                'hora' => $m->fecha_ingreso->format('H:i'),
-                'placa' => $m->placa_display,
-                'conductor' => $m->conductor,
-                'categoria' => $m->categoria,
-                'destino' => $m->destino,
-            ])->values()->all();
+            if ($esSalonero) {
+                $ingresosSnap = [];
+                $salidasSnap = [];
+                $dentroSnap = [];
+            } else {
+                $movimientosDia = $this->movimientoRepo->getMovimientosDelDia();
 
-            $salidasSnap = $movimientosDia['salidas']->map(fn (GuardiaMovimiento $m) => [
-                'hora' => $m->fecha_salida?->format('H:i') ?? '—',
-                'placa' => $m->placa_display,
-                'conductor' => $m->conductor,
-                'duracion' => $m->duracion_texto ?? $m->permanencia_actual,
-            ])->values()->all();
+                $ingresosSnap = $movimientosDia['ingresos']->map(fn (GuardiaMovimiento $m) => [
+                    'hora' => $m->fecha_ingreso->format('H:i'),
+                    'placa' => $m->placa_display,
+                    'conductor' => $m->conductor,
+                    'categoria' => $m->categoria,
+                    'destino' => $m->destino,
+                ])->values()->all();
 
-            $dentroSnap = $movimientosDia['dentro']->map(fn (GuardiaMovimiento $m) => [
-                'placa' => $m->placa_display,
-                'conductor' => $m->conductor,
-                'ingreso' => $m->fecha_ingreso->format('H:i'),
-                'destino' => $m->destino,
-            ])->values()->all();
+                $salidasSnap = $movimientosDia['salidas']->map(fn (GuardiaMovimiento $m) => [
+                    'hora' => $m->fecha_salida?->format('H:i') ?? '—',
+                    'placa' => $m->placa_display,
+                    'conductor' => $m->conductor,
+                    'duracion' => $m->duracion_texto ?? $m->permanencia_actual,
+                ])->values()->all();
+
+                $dentroSnap = $movimientosDia['dentro']->map(fn (GuardiaMovimiento $m) => [
+                    'placa' => $m->placa_display,
+                    'conductor' => $m->conductor,
+                    'ingreso' => $m->fecha_ingreso->format('H:i'),
+                    'destino' => $m->destino,
+                ])->values()->all();
+            }
 
             $novedadesSnap = $novedadesDia->map(fn (GuardiaNovedad $n) => [
                 'hora' => $n->fecha_registro->format('H:i'),
                 'tipo' => $n->tipo,
                 'descripcion' => $n->descripcion,
                 'responsable' => $n->responsable,
+                'foto' => $n->foto_comprimida,
             ])->values()->all();
 
             $huella = strtoupper(
@@ -167,11 +188,15 @@ class TurnoCierreService
                 . '-COE'
             );
 
+            $horarioTexto = $esSalonero
+                ? now()->locale('es')->isoFormat('DD MMM YYYY') . ' · 08:30 – 17:30'
+                : $this->horarioTextoTurno($turnoActual['label']);
+
             return $this->turnoRepo->crearInforme([
                 'numero' => $numero,
                 'fecha_cierre' => now()->toDateString(),
                 'turno' => $original?->turno ?? $turnoActual['label'],
-                'horario_texto' => $original?->horario_texto ?? $this->horarioTextoTurno($turnoActual['label']),
+                'horario_texto' => $original?->horario_texto ?? $horarioTexto,
                 'guardia_saliente' => $guardiaSaliente,
                 'guardia_entrante' => $guardiaEntrante,
                 'hora_cierre' => now()->format('H:i'),

@@ -16,6 +16,7 @@ class GuardiaNovedad extends Model
         'responsable',
         'vehiculo_placa',
         'observaciones_adicionales',
+        'foto_comprimida',
         'fecha_registro',
     ];
 

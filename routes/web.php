@@ -42,6 +42,7 @@ Route::middleware('auth')->group(function () {
         if ($user->isAdmin()) return redirect()->route('admin.dashboard');
         if ($user->isCajero()) return redirect()->route('cajas.index');
         if ($user->isSupervisorGuardia()) return redirect()->route('guardia.index');
+        if ($user->isGuardiaSalonero()) return redirect()->route('guardia.novedades');
         if ($user->isGuardia()) return redirect()->route('guardia.control');
         if ($user->isUsuario()) return redirect()->route('usuario.dashboard');
         if ($user->isInvitado()) return redirect()->route('invitado.dashboard');
@@ -153,7 +154,22 @@ Route::middleware('auth')->group(function () {
     // MÓDULO GUARDIA (AISLADO)
     // ====================================================
     Route::prefix('guardia')->name('guardia.')->group(function () {
-        // Vistas de supervisión, panel, historial, informes y bitácora (ADMIN, GUARDIA, SUPERVISOR_GUARDIA)
+        // Novedades, turnos e informes (accesibles también para GUARDIA_SALONERO; escritura sujeta a horario)
+        Route::middleware('role:ADMIN,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA')->group(function () {
+            Route::get('/novedades', [NovedadController::class, 'index'])->name('novedades');
+            Route::get('/turnos', [TurnoController::class, 'index'])->name('turnos');
+            Route::get('/informes/{id}/pdf', [TurnoController::class, 'descargarPdf'])->name('informes.pdf');
+            Route::post('/informes/{id}/reintentar', [TurnoController::class, 'reintentarEnvio'])->name('informes.reintentar');
+            Route::post('/informes/{id}/whatsapp', [TurnoController::class, 'enviarWhatsapp'])->name('informes.whatsapp');
+
+            Route::middleware('guardia.horario')->group(function () {
+                Route::post('/novedades', [NovedadController::class, 'store'])->name('novedades.store');
+                Route::post('/turnos/cerrar', [TurnoController::class, 'cerrarTurno'])->name('turnos.cerrar');
+                Route::post('/informes/{id}/rectificar', [TurnoController::class, 'rectificar'])->name('informes.rectificar');
+            });
+        });
+
+        // Vistas de supervisión, panel, historial y vehículos (ADMIN, GUARDIA, SUPERVISOR_GUARDIA; bloqueado para GUARDIA_SALONERO)
         Route::middleware('role:ADMIN,GUARDIA,SUPERVISOR_GUARDIA')->group(function () {
             Route::get('/', [GuardiaController::class, 'index'])->name('index');
             Route::get('/vehiculos-dentro', [GuardiaController::class, 'dentro'])->name('dentro');
@@ -162,35 +178,36 @@ Route::middleware('auth')->group(function () {
             Route::get('/exportar-pdf', [GuardiaController::class, 'exportarPdf'])->name('exportar.pdf');
 
             Route::get('/gestion', [VehiculoGuardiaController::class, 'index'])->name('gestion');
-            Route::post('/gestion', [VehiculoGuardiaController::class, 'store'])->name('gestion.store');
-            Route::put('/gestion/{id}', [VehiculoGuardiaController::class, 'update'])->name('gestion.update');
-
-            Route::get('/novedades', [NovedadController::class, 'index'])->name('novedades');
-            Route::post('/novedades', [NovedadController::class, 'store'])->name('novedades.store');
-
-            Route::get('/turnos', [TurnoController::class, 'index'])->name('turnos');
-            Route::post('/turnos/asignar', [TurnoController::class, 'asignarGuardia'])->name('turnos.asignar');
-            Route::post('/relevos', [TurnoController::class, 'registrarRelevo'])->name('relevos.store');
-            Route::post('/turnos/cerrar', [TurnoController::class, 'cerrarTurno'])->name('turnos.cerrar');
-            Route::post('/informes/{id}/reintentar', [TurnoController::class, 'reintentarEnvio'])->name('informes.reintentar');
-            Route::post('/informes/{id}/whatsapp', [TurnoController::class, 'enviarWhatsapp'])->name('informes.whatsapp');
-            Route::post('/informes/{id}/rectificar', [TurnoController::class, 'rectificar'])->name('informes.rectificar');
-            Route::get('/informes/{id}/pdf', [TurnoController::class, 'descargarPdf'])->name('informes.pdf');
+            Route::middleware('guardia.horario')->group(function () {
+                Route::post('/gestion', [VehiculoGuardiaController::class, 'store'])->name('gestion.store');
+                Route::put('/gestion/{id}', [VehiculoGuardiaController::class, 'update'])->name('gestion.update');
+            });
         });
 
-        // Control operativo de ingresos y salidas (ADMIN y GUARDIA; bloqueado para SUPERVISOR_GUARDIA)
+        // Control operativo de ingresos y salidas (ADMIN y GUARDIA; bloqueado para SUPERVISOR_GUARDIA y GUARDIA_SALONERO)
         Route::middleware('role:ADMIN,GUARDIA')->group(function () {
             Route::get('/control', [GuardiaController::class, 'control'])->name('control');
             Route::get('/ingreso', [GuardiaController::class, 'ingreso'])->name('ingreso');
-            Route::post('/ingreso', [GuardiaController::class, 'guardarIngreso'])->name('ingreso.store');
             Route::get('/salida', [GuardiaController::class, 'salida'])->name('salida');
-            Route::post('/salida/{id}/confirmar', [GuardiaController::class, 'confirmarSalida'])->name('salida.confirmar');
+
+            Route::middleware('guardia.horario')->group(function () {
+                Route::post('/ingreso', [GuardiaController::class, 'guardarIngreso'])->name('ingreso.store');
+                Route::post('/salida/{id}/confirmar', [GuardiaController::class, 'confirmarSalida'])->name('salida.confirmar');
+            });
 
             Route::get('/api/buscar-persona', [GuardiaController::class, 'buscarPersona'])->name('api.buscarPersona');
             Route::get('/api/buscar-placa', [GuardiaController::class, 'buscarPlaca'])->name('api.buscarPlaca');
         });
 
-        // Administración de usuarios de Guardia y asignación de turnos (ADMIN y SUPERVISOR_GUARDIA)
+        // Administración de usuarios de Guardia, asignación de turnos y mantenimiento (ADMIN y SUPERVISOR_GUARDIA)
+        Route::middleware('role:ADMIN,SUPERVISOR_GUARDIA')->group(function () {
+            Route::post('/turnos/asignar', [TurnoController::class, 'asignarGuardia'])->name('turnos.asignar');
+            Route::post('/relevos', [TurnoController::class, 'registrarRelevo'])->name('relevos.store');
+            Route::post('/novedades/vaciar', [NovedadController::class, 'vaciar'])->name('novedades.vaciar');
+            Route::post('/historial/vaciar', [GuardiaController::class, 'vaciarHistorial'])->name('historial.vaciar');
+            Route::post('/informes/vaciar', [TurnoController::class, 'vaciarInformes'])->name('informes.vaciar');
+        });
+
         Route::middleware('role:ADMIN,SUPERVISOR_GUARDIA')->prefix('usuarios')->name('usuarios.')->group(function () {
             Route::get('/', [GuardiaUsuarioController::class, 'index'])->name('index');
             Route::post('/', [GuardiaUsuarioController::class, 'store'])->name('store');

@@ -72,8 +72,17 @@
             margin-bottom: 12px;
         }
         .list-item {
-            padding: 4px 0;
+            padding: 5px 0;
             border-bottom: 1px solid #ece9ea;
+        }
+        .foto-box {
+            margin-top: 6px;
+            margin-bottom: 4px;
+        }
+        .foto-box img {
+            max-width: 240px;
+            max-height: 170px;
+            border: 1px solid #dedbdd;
         }
         .footer {
             margin-top: 18px;
@@ -85,9 +94,17 @@
     </style>
 </head>
 <body>
+    @php
+        $esSalonero = $informe->turno === 'Turno Salonero';
+        $ingresos = $informe->ingresos_snapshot ?? [];
+        $salidas = $informe->salidas_snapshot ?? [];
+        $dentro = $informe->vehiculos_dentro_snapshot ?? [];
+        $novedades = $informe->novedades_snapshot ?? [];
+    @endphp
+
     <div class="header">
         <p class="eyebrow">CÍRCULO DE OFICIALES DEL EJÉRCITO · COE</p>
-        <h1>Informe de cierre de turno – Garaje y Guardia</h1>
+        <h1>Informe de cierre de turno – {{ $esSalonero ? 'Guardia Salonero' : 'Garaje y Guardia' }}</h1>
         <p class="num">{{ $informe->numero }}</p>
     </div>
 
@@ -99,70 +116,78 @@
 
     <table class="meta">
         <tr>
-            <td><span class="lbl">Estado</span>{{ $informe->estado_documento }}</td>
-            <td><span class="lbl">Fecha y horario</span>{{ $informe->horario_texto }}</td>
+            <td><span class="lbl">Estado</span>Cerrado</td>
+            <td><span class="lbl">Turno y horario</span>{{ $informe->turno }} · {{ $informe->horario_texto }}</td>
         </tr>
         <tr>
-            <td><span class="lbl">Guardia saliente</span>{{ $informe->guardia_saliente }}</td>
+            <td><span class="lbl">Responsable saliente</span>{{ $informe->guardia_saliente }}</td>
             <td><span class="lbl">Guardia entrante</span>{{ $informe->guardia_entrante }}</td>
         </tr>
         <tr>
-            <td><span class="lbl">Generado</span>{{ $informe->generado_en }}</td>
-            <td><span class="lbl">Huella digital</span><strong>{{ $informe->huella_digital }}</strong></td>
+            <td colspan="2"><span class="lbl">Generado</span>{{ $informe->generado_en }}</td>
         </tr>
     </table>
 
-    @php
-        $ingresos = $informe->ingresos_snapshot ?? [];
-        $salidas = $informe->salidas_snapshot ?? [];
-        $dentro = $informe->vehiculos_dentro_snapshot ?? [];
-        $novedades = $informe->novedades_snapshot ?? [];
-    @endphp
-
     <div class="section-bar">RESUMEN ESTADÍSTICO</div>
-    <p>
-        Ingresos: <strong>{{ count($ingresos) }}</strong> &nbsp;|&nbsp;
-        Salidas: <strong>{{ count($salidas) }}</strong> &nbsp;|&nbsp;
-        Vehículos dentro al cierre: <strong>{{ count($dentro) }} / {{ $capacidad }}</strong> &nbsp;|&nbsp;
-        Novedades: <strong>{{ count($novedades) }}</strong>
-    </p>
+    @if($esSalonero)
+        <p>
+            Turno: <strong>{{ $informe->turno }}</strong> &nbsp;|&nbsp;
+            Novedades registradas: <strong>{{ count($novedades) }}</strong>
+        </p>
+    @else
+        <p>
+            Ingresos: <strong>{{ count($ingresos) }}</strong> &nbsp;|&nbsp;
+            Salidas: <strong>{{ count($salidas) }}</strong> &nbsp;|&nbsp;
+            Vehículos dentro al cierre: <strong>{{ count($dentro) }} / {{ $capacidad }}</strong> &nbsp;|&nbsp;
+            Novedades: <strong>{{ count($novedades) }}</strong>
+        </p>
 
-    <div class="section-bar">INGRESOS REGISTRADOS DURANTE EL TURNO</div>
-    @forelse($ingresos as $idx => $v)
-        <div class="list-item">{{ $idx + 1 }}. {{ $v['hora'] ?? '' }} | <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | {{ $v['categoria'] ?? '' }} | {{ $v['destino'] ?? '' }}</div>
-    @empty
-        <p>Sin ingresos registrados.</p>
-    @endforelse
+        <div class="section-bar">INGRESOS REGISTRADOS DURANTE EL TURNO</div>
+        @forelse($ingresos as $idx => $v)
+            <div class="list-item">{{ $idx + 1 }}. {{ $v['hora'] ?? '' }} | <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | {{ $v['categoria'] ?? '' }} | {{ $v['destino'] ?? '' }}</div>
+        @empty
+            <p>Sin ingresos registrados.</p>
+        @endforelse
 
-    <div class="section-bar">SALIDAS OCURRIDAS DURANTE EL TURNO</div>
-    @forelse($salidas as $idx => $v)
-        <div class="list-item">{{ $idx + 1 }}. {{ $v['hora'] ?? '' }} | <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | permanencia {{ $v['duracion'] ?? '' }}</div>
-    @empty
-        <p>Sin salidas registradas.</p>
-    @endforelse
+        <div class="section-bar">SALIDAS OCURRIDAS DURANTE EL TURNO</div>
+        @forelse($salidas as $idx => $v)
+            <div class="list-item">{{ $idx + 1 }}. {{ $v['hora'] ?? '' }} | <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | permanencia {{ $v['duracion'] ?? '' }}</div>
+        @empty
+            <p>Sin salidas registradas.</p>
+        @endforelse
+    @endif
 
     <div class="section-bar">NOVEDADES DEL TURNO</div>
     @forelse($novedades as $idx => $n)
-        <div class="list-item">{{ $idx + 1 }}. {{ $n['hora'] ?? '' }} | <strong>{{ $n['tipo'] ?? '' }}</strong> | {{ $n['descripcion'] ?? '' }} | {{ $n['responsable'] ?? '' }}</div>
+        <div class="list-item">
+            <div>{{ $idx + 1 }}. {{ $n['hora'] ?? '' }} | <strong>{{ $n['tipo'] ?? '' }}</strong> | {{ $n['descripcion'] ?? '' }} | {{ $n['responsable'] ?? '' }}</div>
+            @if(!empty($n['foto']))
+                <div class="foto-box">
+                    <img src="{{ $n['foto'] }}" alt="Foto de novedad {{ $idx + 1 }}">
+                </div>
+            @endif
+        </div>
     @empty
         <p>Sin novedades registradas.</p>
     @endforelse
 
-    <div class="section-bar">VEHÍCULOS QUE PERMANECEN DENTRO</div>
-    @forelse($dentro as $idx => $v)
-        <div class="list-item">{{ $idx + 1 }}. <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | ingreso {{ $v['ingreso'] ?? '' }} | {{ $v['destino'] ?? '' }}</div>
-    @empty
-        <p>Ningún vehículo permanece dentro.</p>
-    @endforelse
+    @if(!$esSalonero)
+        <div class="section-bar">VEHÍCULOS QUE PERMANECEN DENTRO</div>
+        @forelse($dentro as $idx => $v)
+            <div class="list-item">{{ $idx + 1 }}. <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | ingreso {{ $v['ingreso'] ?? '' }} | {{ $v['destino'] ?? '' }}</div>
+        @empty
+            <p>Ningún vehículo permanece dentro.</p>
+        @endforelse
+    @endif
 
-    <div class="section-bar">OBSERVACIONES DEL RELEVO</div>
+    <div class="section-bar">OBSERVACIONES DEL TURNO</div>
     <p>{{ $informe->observaciones ?: 'Sin observaciones.' }}</p>
     @if($informe->novedades_importantes)
         <p><strong>Novedades importantes:</strong> {{ $informe->novedades_importantes }}</p>
     @endif
 
     <div class="footer">
-        Documento definitivo e inalterable generado por Garaje · Guardia COE — Huella: {{ $informe->huella_digital }}
+        SIRECOE · Círculo de Oficiales del Ejército (COE)
     </div>
 </body>
 </html>

@@ -1,4 +1,7 @@
 <x-guardia::layout title="Gestión de vehículos">
+    @php
+        $enHorario = auth()->user()?->enHorarioGuardia() ?? true;
+    @endphp
     <div x-data="vehicleManagementApp({
         storeUrl: '{{ route('guardia.gestion.store') }}',
         updateBaseUrl: '{{ url('/guardia/gestion') }}',
@@ -9,12 +12,16 @@
             description="Administre vehículos, propietarios y conductores autorizados."
         >
             <x-slot:action>
-                <button type="button" @click="abrirNuevo()" class="btn-primary">
-                    <svg class="h-[17px] w-[17px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                    </svg>
-                    Registrar vehículo
-                </button>
+                @if($enHorario)
+                    <button type="button" @click="abrirNuevo()" class="btn-primary">
+                        <svg class="h-[17px] w-[17px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Registrar vehículo
+                    </button>
+                @else
+                    <span class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Solo lectura fuera de turno</span>
+                @endif
             </x-slot:action>
         </x-guardia::page-title>
 
@@ -196,12 +203,14 @@
                                             </svg>
                                             Ver
                                         </button>
-                                        <button type="button" @click="editar(@js($payload))" class="table-action">
-                                            <svg class="h-[14px] w-[14px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.121 2.121 0 113 3L7 19l-4 1 1-4L16.5 3.5z" />
-                                            </svg>
-                                            Editar
-                                        </button>
+                                        @if($enHorario)
+                                            <button type="button" @click="editar(@js($payload))" class="table-action">
+                                                <svg class="h-[14px] w-[14px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.121 2.121 0 113 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                                </svg>
+                                                Editar
+                                            </button>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>
@@ -294,12 +303,14 @@
                         </div>
                     </div>
 
-                    <button type="button" @click="editar(selected)" class="btn-primary mt-6">
-                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.121 2.121 0 113 3L7 19l-4 1 1-4L16.5 3.5z" />
-                        </svg>
-                        Editar vehículo
-                    </button>
+                    @if($enHorario)
+                        <button type="button" @click="editar(selected)" class="btn-primary mt-6">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.121 2.121 0 113 3L7 19l-4 1 1-4L16.5 3.5z" />
+                            </svg>
+                            Editar vehículo
+                        </button>
+                    @endif
                 </div>
             </div>
         </div>

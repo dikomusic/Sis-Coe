@@ -65,6 +65,38 @@ class ControlAccesoService
                     }
 
                     $vehiculoRegistrado = $this->vehiculoRepo->buscarPorPlacaNormalizada($clavePlaca);
+
+                    if (!$vehiculoRegistrado) {
+                        $vehiculoRegistrado = $this->vehiculoRepo->create([
+                            'placa' => GuardiaVehiculo::normalizarPlaca((string) $dto->placa),
+                            'tipo' => $dto->tipoVehiculo ?: 'Automóvil',
+                            'marca' => 'Por completar',
+                            'modelo' => 'Por completar',
+                            'color' => 'No especificado',
+                            'propietario_vigente' => $dto->conductor,
+                            'persona_id' => $dto->personaId,
+                            'telefono' => $dto->telefono,
+                            'grado' => $dto->grado ?: 'Civil',
+                            'conductores_autorizados' => [$dto->conductor],
+                            'historial_propietarios' => ["{$dto->conductor} · registrado en ingreso"],
+                            'historial_conductores' => ["{$dto->conductor} · autorizado"],
+                            'activo' => true,
+                        ]);
+                    } else {
+                        $updates = [];
+                        if ($dto->personaId && !$vehiculoRegistrado->persona_id) {
+                            $updates['persona_id'] = $dto->personaId;
+                        }
+                        if ($dto->telefono && empty($vehiculoRegistrado->telefono)) {
+                            $updates['telefono'] = $dto->telefono;
+                        }
+                        if ($dto->grado && $dto->grado !== 'Civil' && (empty($vehiculoRegistrado->grado) || $vehiculoRegistrado->grado === 'Civil')) {
+                            $updates['grado'] = $dto->grado;
+                        }
+                        if (!empty($updates)) {
+                            $vehiculoRegistrado->update($updates);
+                        }
+                    }
                 }
             }
 
@@ -146,6 +178,7 @@ class ControlAccesoService
                         'grado' => GuardiaCatalogos::normalizarGrado($socio->gradoRel?->nombre),
                         'estado' => $socio->estado_socio ?? 'ACTIVO',
                         'detalle' => trim(($socio->gradoRel?->abreviatura ?? '') . ' · Socio Titular'),
+                        'vehiculos' => $this->obtenerVehiculosDePersona($socio->persona_id, $socio->persona?->nombre_completo),
                     ];
                 });
 
@@ -172,6 +205,7 @@ class ControlAccesoService
                         'grado' => 'Civil',
                         'estado' => $ben->estado_beneficiario ?? 'ACTIVO',
                         'detalle' => trim(($ben->parentescoRel?->nombre ?? 'Beneficiario')),
+                        'vehiculos' => $this->obtenerVehiculosDePersona($ben->persona_id, $ben->persona?->nombre_completo),
                     ];
                 });
 
@@ -201,6 +235,7 @@ class ControlAccesoService
                         'grado' => 'Civil',
                         'estado' => $part->estado ?? 'ACTIVO',
                         'detalle' => trim('Particular · ' . ($part->codigo_particular ?? 'Base de datos')),
+                        'vehiculos' => $this->obtenerVehiculosDePersona($part->persona_id, $part->persona?->nombre_completo),
                     ];
                 });
 
@@ -214,18 +249,32 @@ class ControlAccesoService
     {
         $clave = GuardiaVehiculo::clavePlaca($placa);
         if ($clave === '') {
-            return ['vehiculo' => null, 'sugerencia_persona' => null];
+            return ['vehiculo' => null, 'sugerencia_persona' => null, 'categoria_sugerida' => null];
         }
 
         $vehiculo = $this->vehiculoRepo->buscarPorPlacaNormalizada($clave);
-        if (!$vehiculo) {
-            return ['vehiculo' => null, 'sugerencia_persona' => null];
+        $ultimoMovimiento = GuardiaMovimiento::where('con_vehiculo', true)
+            ->whereNotNull('placa')
+            ->whereRaw("REGEXP_REPLACE(UPPER(placa), '[^A-Z0-9]', '', 'g') = ?", [$clave])
+            ->orderByDesc('fecha_ingreso')
+            ->first();
+
+        if (!$vehiculo && !$ultimoMovimiento) {
+            return ['vehiculo' => null, 'sugerencia_persona' => null, 'categoria_sugerida' => null];
         }
 
-        $personaSugerida = $this->buscarPersonasCarnetizacion($vehiculo->propietario_vigente)->first();
+        $personaId = $vehiculo?->persona_id ?? $ultimoMovimiento?->persona_id;
+        $personaSugerida = $personaId ? $this->formatearPersonaPorId((int) $personaId) : null;
 
-        return [
-            'vehiculo' => [
+        if (!$personaSugerida) {
+            $nombreBusqueda = $vehiculo?->propietario_vigente ?: $ultimoMovimiento?->conductor;
+            if ($nombreBusqueda) {
+                $personaSugerida = $this->buscarPersonasCarnetizacion($nombreBusqueda)->first();
+            }
+        }
+
+        $vehiculoData = $vehiculo
+            ? [
                 'id' => $vehiculo->id,
                 'placa' => $vehiculo->placa,
                 'tipo' => $vehiculo->tipo,
@@ -233,11 +282,137 @@ class ControlAccesoService
                 'modelo' => $vehiculo->modelo,
                 'color' => $vehiculo->color,
                 'propietario_vigente' => $vehiculo->propietario_vigente,
-                'telefono' => $vehiculo->telefono ?? '',
-                'grado' => GuardiaCatalogos::normalizarGrado($vehiculo->grado),
+                'telefono' => $vehiculo->telefono ?: ($ultimoMovimiento?->telefono ?? ''),
+                'grado' => GuardiaCatalogos::normalizarGrado($vehiculo->grado ?: $ultimoMovimiento?->grado),
                 'conductores_autorizados' => $vehiculo->conductores_autorizados ?? [],
-            ],
+            ]
+            : [
+                'id' => null,
+                'placa' => $ultimoMovimiento->placa,
+                'tipo' => $ultimoMovimiento->tipo_vehiculo,
+                'marca' => null,
+                'modelo' => null,
+                'color' => null,
+                'propietario_vigente' => $ultimoMovimiento->conductor,
+                'telefono' => $ultimoMovimiento->telefono ?? '',
+                'grado' => GuardiaCatalogos::normalizarGrado($ultimoMovimiento->grado),
+                'conductores_autorizados' => [],
+            ];
+
+        return [
+            'vehiculo' => $vehiculoData,
             'sugerencia_persona' => $personaSugerida,
+            'categoria_sugerida' => $personaSugerida['categoria'] ?? $ultimoMovimiento?->categoria,
         ];
+    }
+
+    protected function obtenerVehiculosDePersona(?int $personaId, ?string $nombreFallback = null): array
+    {
+        $vehiculos = collect();
+
+        if ($personaId) {
+            $registrados = GuardiaVehiculo::where('activo', true)
+                ->where('persona_id', $personaId)
+                ->orderByDesc('updated_at')
+                ->get();
+
+            foreach ($registrados as $v) {
+                $vehiculos->push([
+                    'placa' => $v->placa,
+                    'tipo' => $v->tipo,
+                    'marca' => $v->marca,
+                    'modelo' => $v->modelo,
+                    'color' => $v->color,
+                ]);
+            }
+
+            $recientes = GuardiaMovimiento::where('persona_id', $personaId)
+                ->where('con_vehiculo', true)
+                ->whereNotNull('placa')
+                ->where('placa', '!=', '')
+                ->orderByDesc('fecha_ingreso')
+                ->limit(5)
+                ->get();
+
+            foreach ($recientes as $m) {
+                $clave = GuardiaVehiculo::clavePlaca($m->placa);
+                if (!$vehiculos->contains(fn ($item) => GuardiaVehiculo::clavePlaca($item['placa']) === $clave)) {
+                    $vehiculos->push([
+                        'placa' => $m->placa,
+                        'tipo' => $m->tipo_vehiculo,
+                        'marca' => null,
+                        'modelo' => null,
+                        'color' => null,
+                    ]);
+                }
+            }
+        } elseif ($nombreFallback && trim($nombreFallback) !== '') {
+            $porNombre = GuardiaVehiculo::where('activo', true)
+                ->where('propietario_vigente', 'ilike', trim($nombreFallback))
+                ->orderByDesc('updated_at')
+                ->get();
+
+            foreach ($porNombre as $v) {
+                $vehiculos->push([
+                    'placa' => $v->placa,
+                    'tipo' => $v->tipo,
+                    'marca' => $v->marca,
+                    'modelo' => $v->modelo,
+                    'color' => $v->color,
+                ]);
+            }
+        }
+
+        return $vehiculos->values()->all();
+    }
+
+    protected function formatearPersonaPorId(int $personaId): ?array
+    {
+        if ($socio = SocioTitular::with(['persona', 'gradoRel'])->where('persona_id', $personaId)->first()) {
+            return [
+                'persona_id' => $socio->persona_id,
+                'ci' => $socio->persona?->ci_completo ?? 'S/CI',
+                'nombre' => $socio->persona?->nombre_completo ?? 'Sin nombre',
+                'telefono' => $socio->persona?->telf_cel ?? '',
+                'modo' => 'Socio',
+                'categoria' => 'Socio',
+                'grado' => GuardiaCatalogos::normalizarGrado($socio->gradoRel?->nombre),
+                'estado' => $socio->estado_socio ?? 'ACTIVO',
+                'detalle' => trim(($socio->gradoRel?->abreviatura ?? '') . ' · Socio Titular'),
+                'vehiculos' => $this->obtenerVehiculosDePersona($socio->persona_id, $socio->persona?->nombre_completo),
+            ];
+        }
+
+        if ($ben = BeneficiarioTitular::with(['persona', 'parentescoRel'])->where('persona_id', $personaId)->first()) {
+            return [
+                'persona_id' => $ben->persona_id,
+                'ci' => $ben->persona?->ci_completo ?? 'S/CI',
+                'nombre' => $ben->persona?->nombre_completo ?? 'Sin nombre',
+                'telefono' => $ben->persona?->telf_cel ?? '',
+                'modo' => 'Beneficiario',
+                'categoria' => 'Beneficiario',
+                'grado' => 'Civil',
+                'estado' => $ben->estado_beneficiario ?? 'ACTIVO',
+                'detalle' => trim(($ben->parentescoRel?->nombre ?? 'Beneficiario')),
+                'vehiculos' => $this->obtenerVehiculosDePersona($ben->persona_id, $ben->persona?->nombre_completo),
+            ];
+        }
+
+        if ($part = Particular::with('persona')->where('persona_id', $personaId)->first()) {
+            return [
+                'persona_id' => $part->persona_id,
+                'ci' => $part->persona?->ci_completo ?? 'S/CI',
+                'nombre' => $part->persona?->nombre_completo ?? 'Sin nombre',
+                'telefono' => $part->persona?->telf_cel ?? '',
+                'modo' => 'Particular',
+                'categoria' => 'Particular',
+                'grado' => 'Civil',
+                'estado' => $part->estado ?? 'ACTIVO',
+                'detalle' => trim('Particular · ' . ($part->codigo_particular ?? 'Base de datos')),
+                'vehiculos' => $this->obtenerVehiculosDePersona($part->persona_id, $part->persona?->nombre_completo),
+            ];
+        }
+
+        return null;
     }
 }

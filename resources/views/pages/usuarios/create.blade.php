@@ -41,6 +41,7 @@
                     <option value="ADMIN">ADMIN - Acceso Total al ERP</option>
                     <option value="SUPERVISOR_GUARDIA" @selected($rolInicial === 'SUPERVISOR_GUARDIA')>SUPERVISOR_GUARDIA - Supervisor de Guardia (Panel, Informes, Turnos y Usuarios)</option>
                     <option value="GUARDIA" @selected($rolInicial === 'GUARDIA')>GUARDIA - Control de Garaje y Guardia</option>
+                    <option value="GUARDIA_SALONERO" @selected($rolInicial === 'GUARDIA_SALONERO')>GUARDIA_SALONERO - Salonero (Solo Novedades e Informe · 08:30–17:30)</option>
                     <option value="CAJERO">CAJERO - Ventanilla de Cobros e Inscripciones</option>
                     <option value="CAJAS">CAJAS - Operaciones de Caja</option>
                     <option value="USUARIO">USUARIO - Oficial / Carnetización</option>

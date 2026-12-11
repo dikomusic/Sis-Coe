@@ -6,6 +6,7 @@
         'ADMIN' => 'bg-rose-100 text-rose-700 border-rose-200',
         'SUPERVISOR_GUARDIA' => 'bg-violet-100 text-violet-800 border-violet-200',
         'GUARDIA' => 'bg-amber-100 text-amber-800 border-amber-200',
+        'GUARDIA_SALONERO' => 'bg-pink-100 text-pink-800 border-pink-200',
         'CAJERO' => 'bg-emerald-100 text-emerald-700 border-emerald-200',
         'CAJAS' => 'bg-emerald-100 text-emerald-700 border-emerald-200',
         'USUARIO' => 'bg-blue-100 text-blue-700 border-blue-200',
@@ -48,6 +49,7 @@
         <select name="rol" onchange="this.form.submit()" class="rounded-xl border border-slate-300 dark:border-slate-700 dark:bg-slate-800 sm:text-xs py-2.5 px-3">
             <option value="TODOS" @selected($rolFiltro === 'TODOS')>Todos los roles</option>
             <option value="GUARDIA" @selected($rolFiltro === 'GUARDIA')>GUARDIA</option>
+            <option value="GUARDIA_SALONERO" @selected($rolFiltro === 'GUARDIA_SALONERO')>GUARDIA_SALONERO</option>
             <option value="SUPERVISOR_GUARDIA" @selected($rolFiltro === 'SUPERVISOR_GUARDIA')>SUPERVISOR_GUARDIA</option>
             <option value="ADMIN" @selected($rolFiltro === 'ADMIN')>ADMIN</option>
             <option value="CAJERO" @selected($rolFiltro === 'CAJERO')>CAJERO</option>
@@ -111,6 +113,8 @@
                                             @endforeach
                                         </select>
                                     </form>
+                                @elseif($u->rol === 'GUARDIA_SALONERO')
+                                    <span class="text-xs font-medium text-slate-600 dark:text-slate-300">08:30 – 17:30 (Lun–Dom)</span>
                                 @else
                                     <span class="text-slate-400">—</span>
                                 @endif

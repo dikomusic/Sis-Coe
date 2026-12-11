@@ -2,6 +2,7 @@
     @php
         $capacidadCompleta = $ocupados >= $capacidad;
         $fechaHoy = now()->locale('es')->isoFormat('DD MMM YYYY');
+        $enHorario = auth()->user()?->enHorarioGuardia() ?? true;
         $todosDestinos = \App\Modules\Guardia\Support\GuardiaCatalogos::todosLosDestinos();
         $oldDestinoVal = (string) old('destino', '');
         $oldDestOpt = in_array($oldDestinoVal, $todosDestinos, true)
@@ -44,7 +45,7 @@
                 class="rounded-lg px-4 py-2.5 text-xs font-bold transition text-center"
                 :class="activeTab === 'salidas' ? 'bg-[#e30262] text-white shadow-sm' : 'text-[#6c6c75]'"
             >
-                Panel ({{ $enSitioTotal }} en sitio)
+                Salidas ({{ $enSitioTotal }} en sitio)
             </button>
         </div>
 
@@ -235,6 +236,28 @@
                             </button>
                         </div>
 
+                        <div x-show="withVehicle && personVehicles.length > 0" x-cloak class="mt-4 rounded-xl border border-[#dedbdd] bg-[#faf8f8] p-3 guardia-card">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-[#26262b]">Vehículos guardados de esta persona</span>
+                                <button type="button" @click="usarOtroVehiculo()" class="text-[11px] font-bold text-[#e30262] hover:underline">
+                                    Cambiar / usar otro vehículo
+                                </button>
+                            </div>
+                            <div class="mt-2 flex flex-wrap gap-2">
+                                <template x-for="veh in personVehicles" :key="veh.placa">
+                                    <button
+                                        type="button"
+                                        @click="plate = veh.placa; type = veh.tipo || type"
+                                        class="rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition"
+                                        :class="plate.toUpperCase() === veh.placa.toUpperCase() ? 'border-[#e30262] bg-[#fde8f1] text-[#b5014d]' : 'border-[#dedbdd] bg-white text-[#26262b] hover:border-[#e30262]'"
+                                    >
+                                        <span x-text="veh.placa"></span>
+                                        <span class="text-[10px] opacity-75" x-text="'· ' + (veh.tipo || 'Vehículo')"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
                         <div class="mt-4 grid gap-4 sm:grid-cols-2">
                             <template x-if="withVehicle">
                                 <div>
@@ -243,8 +266,11 @@
                                         <input
                                             type="text"
                                             name="placa"
+                                            x-ref="plateInput"
                                             x-model="plate"
-                                            @input="plate = plate.toUpperCase()"
+                                            @input="plate = plate.toUpperCase(); placaMensaje = ''"
+                                            @blur="if (plate.trim().length >= 3) buscarPorPlaca()"
+                                            @keydown.enter.prevent="buscarPorPlaca()"
                                             class="uppercase"
                                             placeholder="1234ABC"
                                         >
@@ -252,6 +278,7 @@
                                             Verificar
                                         </button>
                                     </div>
+                                    <p x-show="placaMensaje !== ''" x-cloak class="mt-1 text-[11px] font-medium text-emerald-700" x-text="placaMensaje"></p>
                                 </div>
                             </template>
 
@@ -353,10 +380,10 @@
 
                     <button
                         type="submit"
-                        :disabled="withVehicle && capacidadCompleta"
-                        class="btn-primary w-full justify-center py-3"
+                        :disabled="!@js($enHorario) || (withVehicle && capacidadCompleta)"
+                        class="btn-primary w-full justify-center py-3 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                        Registrar ingreso
+                        {{ $enHorario ? 'Registrar ingreso' : 'Solo lectura fuera de turno' }}
                     </button>
                 </x-guardia::card>
             </form>
@@ -457,7 +484,7 @@
                                 <button type="button" @click="detailItem = @js($payload)" class="table-action flex-1 justify-center py-2">
                                     Detalle
                                 </button>
-                                @if($m->estado === 'DENTRO')
+                                @if($m->estado === 'DENTRO' && $enHorario)
                                     <button type="button" @click="exitItem = @js($payload)" class="btn-primary flex-1 justify-center !py-2 !text-xs">
                                         Salida
                                     </button>
@@ -527,7 +554,7 @@
                                     <td>
                                         <div class="flex gap-2">
                                             <button type="button" @click="detailItem = @js($payload)" class="table-action">Detalle</button>
-                                            @if($m->estado === 'DENTRO')
+                                            @if($m->estado === 'DENTRO' && $enHorario)
                                                 <button type="button" @click="exitItem = @js($payload)" class="btn-primary !px-3 !py-1.5 !text-[11px]">
                                                     Salida
                                                 </button>
@@ -665,6 +692,8 @@
                 personResults: null,
                 buscandoPersona: false,
                 selectedPerson: null,
+                personVehicles: [],
+                placaMensaje: '',
                 plate: config.oldPlate || '',
                 driver: config.oldDriver || '',
                 grado: config.oldGrado || 'Civil',
@@ -686,8 +715,15 @@
                 onCategoryChange() {
                     this.personResults = null;
                     this.selectedPerson = null;
+                    this.personVehicles = [];
                     this.personaId = '';
                     this.carnetCi = '';
+                },
+
+                usarOtroVehiculo() {
+                    this.plate = '';
+                    this.placaMensaje = '';
+                    this.$nextTick(() => this.$refs.plateInput?.focus());
                 },
 
                 cambiarModalidadVehiculo(esVehiculo) {
@@ -721,13 +757,23 @@
                     }
                 },
 
-                seleccionarPersona(match) {
+                seleccionarPersona(match, preservePlate = false) {
                     this.selectedPerson = match;
                     this.driver = match.nombre;
                     this.grado = match.grado || 'Civil';
                     this.phone = match.telefono || '';
                     this.personaId = match.persona_id || '';
                     this.carnetCi = match.ci || '';
+                    if (match.categoria) {
+                        this.category = match.categoria;
+                    }
+                    this.personVehicles = Array.isArray(match.vehiculos) ? match.vehiculos : [];
+                    if (!preservePlate && this.personVehicles.length > 0) {
+                        this.withVehicle = true;
+                        this.plate = this.personVehicles[0].placa || '';
+                        this.type = this.personVehicles[0].tipo || this.type;
+                        this.placaMensaje = `Vehículo autocompletado (${this.plate}). Puedes cambiarlo si viene en otro.`;
+                    }
                     this.personResults = null;
                 },
 
@@ -737,17 +783,34 @@
                     try {
                         const res = await fetch(`${config.buscarPlacaUrl}?placa=${encodeURIComponent(placa)}`);
                         const data = await res.json();
+                        if (!data.vehiculo && !data.sugerencia_persona) {
+                            this.placaMensaje = '';
+                            return;
+                        }
                         if (data.vehiculo) {
+                            this.withVehicle = true;
                             this.type = data.vehiculo.tipo || this.type;
+                        }
+                        if (data.sugerencia_persona) {
+                            this.seleccionarPersona(data.sugerencia_persona, true);
+                            if (data.vehiculo?.telefono && !this.phone) {
+                                this.phone = data.vehiculo.telefono;
+                            }
+                            this.placaMensaje = `Placa vinculada a ${this.driver}.`;
+                        } else if (data.vehiculo) {
+                            if (data.vehiculo.propietario_vigente) {
+                                this.driver = data.vehiculo.propietario_vigente;
+                            }
                             if (data.vehiculo.grado) {
                                 this.grado = data.vehiculo.grado;
                             }
-                            if (data.vehiculo.telefono && !this.phone) {
+                            if (data.vehiculo.telefono) {
                                 this.phone = data.vehiculo.telefono;
                             }
-                        }
-                        if (data.sugerencia_persona && !this.driver.trim()) {
-                            this.seleccionarPersona(data.sugerencia_persona);
+                            if (data.categoria_sugerida) {
+                                this.category = data.categoria_sugerida;
+                            }
+                            this.placaMensaje = `Datos cargados para la placa ${placa}.`;
                         }
                     } catch {}
                 },

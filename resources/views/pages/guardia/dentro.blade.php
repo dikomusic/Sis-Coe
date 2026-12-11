@@ -100,7 +100,7 @@
                                             </svg>
                                             Detalle
                                         </button>
-                                        @if(auth()->user()?->puedeRegistrarIngresosGuardia())
+                                        @if(auth()->user()?->puedeRegistrarIngresosGuardia() && (auth()->user()?->enHorarioGuardia() ?? true))
                                             <button type="button" @click="exitItem = @js($payload)" class="table-action">
                                                 <svg class="h-[15px] w-[15px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />

@@ -75,6 +75,16 @@ class GuardiaCatalogos
         'Institucional',
     ];
 
+    public const TIPOS_NOVEDAD = [
+        'Observación',
+        'Incidente',
+        'Fiscal de eventos',
+        'Seguridad',
+        'Mantenimiento',
+        'Entrega Material',
+        'Otros',
+    ];
+
     public const DESTINOS_AGRUPADOS = [
         'Salones' => [
             'Salón Estrella Dorada',
@@ -104,6 +114,9 @@ class GuardiaCatalogos
             'Viviendas',
             'Caja e Informaciones',
             'Secretaría',
+            'Barbería',
+            'Fisioterapia',
+            'Sanidad',
         ],
         'Salón Múltiple' => [
             'Taekwondo',
