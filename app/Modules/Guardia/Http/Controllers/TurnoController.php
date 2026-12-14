@@ -44,7 +44,11 @@ class TurnoController extends Controller
             : $this->turnoService->horarioTextoTurno($turnoActual['label']);
         $turnoEnCurso = $esSalonero ? null : $turnos->firstWhere('codigo', $turnoActual['codigo']);
         $miTurno = $user?->fresh('guardiaTurno')?->guardiaTurno;
-        $guardias = User::whereIn('rol', ['GUARDIA', 'GUARDIA_SALONERO'])->orderBy('name')->pluck('name');
+        $guardiasUsuarios = User::with('guardiaTurno')
+            ->whereIn('rol', ['GUARDIA', 'GUARDIA_SALONERO'])
+            ->orderBy('name')
+            ->get();
+        $guardias = $guardiasUsuarios->pluck('name');
         $relevos = collect();
 
         $filtros = $request->only(['fecha', 'turno', 'guardia']);
@@ -70,6 +74,8 @@ class TurnoController extends Controller
             ? $this->turnoRepo->buscarInforme((int) $request->get('informe'))
             : null;
 
+        $relevoInicial = $this->turnoService->datosInicialesRelevo($user);
+
         return view('pages.guardia.turnos', compact(
             'view',
             'esSalonero',
@@ -79,13 +85,15 @@ class TurnoController extends Controller
             'miTurno',
             'horarioTextoActual',
             'guardias',
+            'guardiasUsuarios',
             'relevos',
             'informes',
             'filtros',
             'movimientosDia',
             'novedadesDia',
             'capacidad',
-            'informeSeleccionado'
+            'informeSeleccionado',
+            'relevoInicial'
         ));
     }
 
@@ -205,5 +213,102 @@ class TurnoController extends Controller
         return redirect()
             ->route('guardia.turnos', ['tab' => 'informes'])
             ->with('guardia_toast', "Se eliminaron {$eliminados} informes de turnos de la base de datos");
+    }
+
+    public function generarReporteRelevoPdf(Request $request): Response
+    {
+        $data = $request->validate([
+            'fecha_texto' => 'required|string|max:120',
+            'fecha_corta' => 'nullable|string|max:40',
+            'hora_relevo' => 'required|string|max:20',
+            'personal_saliente' => 'required|string|max:150',
+            'personal_entrante' => 'required|string|max:150',
+            'fiscal_servicio' => 'required|string|max:150',
+            'personal_nota' => 'nullable|string|max:250',
+            'puerta_peatonal' => 'required|string|max:250',
+            'camaras_texto' => 'required|string|max:500',
+            'instalaciones_encabezado' => 'required|string|max:300',
+            'instalaciones_detalles_texto' => 'nullable|string|max:4000',
+            'vehiculos_parqueados' => 'required|integer|min:0|max:500',
+            'parqueos_libres' => 'required|integer|min:0|max:500',
+            'vehiculos_coe' => 'required|integer|min:0|max:200',
+            'vehiculos_coe_detalles_texto' => 'nullable|string|max:2000',
+            'motos_parqueados' => 'required|integer|min:0|max:200',
+            'areas_funcionamiento' => 'nullable|array',
+            'areas_funcionamiento.*.nombre' => 'nullable|string|max:120',
+            'areas_funcionamiento.*.activa' => 'nullable',
+            'eventos_salones' => 'nullable|array',
+            'eventos_salones.*.nombre' => 'nullable|string|max:120',
+            'eventos_salones.*.estado' => 'nullable|string|max:250',
+            'eventos_otras_areas' => 'nullable|array',
+            'eventos_otras_areas.*.nombre' => 'nullable|string|max:120',
+            'eventos_otras_areas.*.estado' => 'nullable|string|max:250',
+            'consignas_texto' => 'nullable|string|max:2000',
+        ]);
+
+        $splitLines = fn (?string $text) => collect(preg_split('/\r\n|\r|\n/', (string) $text))
+            ->map(fn ($l) => trim((string) $l))
+            ->filter(fn ($l) => $l !== '')
+            ->values()
+            ->all();
+
+        $fechaCortaAuto = strtoupper(str_replace('.', '', now()->locale('es')->isoFormat('D- MMM-YY')));
+
+        $reporte = [
+            'fecha_texto' => trim($data['fecha_texto']),
+            'fecha_corta' => trim((string) ($data['fecha_corta'] ?? '')) ?: $fechaCortaAuto,
+            'hora_relevo' => trim($data['hora_relevo']),
+            'personal_saliente' => trim($data['personal_saliente']),
+            'personal_entrante' => trim($data['personal_entrante']),
+            'fiscal_servicio' => trim($data['fiscal_servicio']),
+            'personal_nota' => trim((string) ($data['personal_nota'] ?? '')),
+            'puerta_peatonal' => trim($data['puerta_peatonal']),
+            'camaras_texto' => trim($data['camaras_texto']),
+            'instalaciones_encabezado' => trim($data['instalaciones_encabezado']),
+            'instalaciones_detalles' => $splitLines($data['instalaciones_detalles_texto'] ?? ''),
+            'vehiculos_parqueados' => (int) $data['vehiculos_parqueados'],
+            'parqueos_libres' => (int) $data['parqueos_libres'],
+            'vehiculos_coe' => (int) $data['vehiculos_coe'],
+            'vehiculos_coe_detalles' => $splitLines($data['vehiculos_coe_detalles_texto'] ?? ''),
+            'motos_parqueados' => (int) $data['motos_parqueados'],
+            'areas_funcionamiento' => collect($data['areas_funcionamiento'] ?? [])->map(fn ($a) => [
+                'nombre' => trim((string) ($a['nombre'] ?? '')),
+                'activa' => filter_var($a['activa'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ])->filter(fn ($a) => $a['nombre'] !== '')->values()->all(),
+            'eventos_salones' => collect($data['eventos_salones'] ?? [])->values()->all(),
+            'eventos_otras_areas' => collect($data['eventos_otras_areas'] ?? [])->values()->all(),
+            'consignas_lineas' => $splitLines($data['consignas_texto'] ?? ''),
+        ];
+
+        $pdf = Pdf::loadView('pages.guardia.relevo_pdf', compact('reporte'))
+            ->setPaper('letter', 'portrait');
+
+        return $pdf->download('relevo_servicio_seguridad_' . now()->format('Ymd_His') . '.pdf');
+    }
+
+    public function asignarProrrogaRelevo(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'user_id' => 'required|integer|exists:users,id',
+            'minutos' => 'required|integer|in:0,15,30,45,60,120,180,240',
+        ]);
+
+        $guardia = User::whereIn('rol', ['GUARDIA', 'GUARDIA_SALONERO'])->findOrFail($data['user_id']);
+        $minutos = (int) $data['minutos'];
+
+        if ($minutos === 0) {
+            $guardia->update(['prorroga_relevo_hasta' => null]);
+
+            return redirect()
+                ->route('guardia.turnos')
+                ->with('guardia_toast', "Prórroga de relevo finalizada para {$guardia->name}");
+        }
+
+        $hasta = now()->addMinutes($minutos);
+        $guardia->update(['prorroga_relevo_hasta' => $hasta]);
+
+        return redirect()
+            ->route('guardia.turnos')
+            ->with('guardia_toast', "Prórroga de relevo asignada a {$guardia->name} por {$minutos} min (habilitado hasta las {$hasta->format('H:i')})");
     }
 }

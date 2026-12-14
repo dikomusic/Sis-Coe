@@ -28,6 +28,7 @@
     $enHorarioGuardia = (bool) ($estadoHorario['en_horario'] ?? true);
 
     $perfilTurnoTexto = match (true) {
+        $user && $user->isSecretaria() => 'Secretaría COE',
         $user && $user->isGuardiaSalonero() => 'Turno Salonero · 08:30 – 17:30',
         $user && $user->rol === 'GUARDIA' => ($turnoAsignadoUsuario ? "{$turnoAsignadoUsuario->nombre} · {$turnoAsignadoUsuario->horario}" : 'Sin turno asignado'),
         $user && $user->isSupervisorGuardia() => 'Supervisor de Guardia',
@@ -38,7 +39,9 @@
 
     $navItems = [];
 
-    if ($user && $user->isGuardiaSalonero()) {
+    if ($user && $user->isSecretaria()) {
+        $navItems[] = ['route' => 'guardia.eventos.index', 'match' => 'guardia.eventos*', 'label' => 'Cronograma de eventos', 'icon' => 'calendar'];
+    } elseif ($user && $user->isGuardiaSalonero()) {
         $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
         $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
     } else {
@@ -64,6 +67,15 @@
         $navItems[] = ['route' => 'guardia.gestion', 'match' => 'guardia.gestion*', 'label' => 'Gestión de vehículos', 'icon' => 'car'];
         $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
         $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
+
+        if ($user && ($user->puedeGestionarGuardia() || $user->isSecretaria())) {
+            $navItems[] = [
+                'route' => 'guardia.eventos.index',
+                'match' => 'guardia.eventos*',
+                'label' => 'Eventos COE',
+                'icon' => 'calendar',
+            ];
+        }
 
         if ($user && $user->puedeGestionarGuardia()) {
             $navItems[] = [
@@ -493,6 +505,7 @@
 </head>
 <body class="min-h-screen bg-[#f6f4f4] text-[#26262b]" x-data="{
     sidebarOpen: false,
+    passwordModal: @js($errors->hasAny(['current_password', 'password'])),
     darkMode: document.documentElement.classList.contains('guardia-dark'),
     nowTime: '',
     todayLabel: '',
@@ -609,6 +622,14 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                             </svg>
                             @break
+                        @case('calendar')
+                            <svg class="h-[19px] w-[19px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="{{ $isActive ? '2.3' : '1.9' }}">
+                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                                <line x1="16" y1="2" x2="16" y2="6" />
+                                <line x1="8" y1="2" x2="8" y2="6" />
+                                <line x1="3" y1="10" x2="21" y2="10" />
+                            </svg>
+                            @break
                     @endswitch
                     <span>{{ $item['label'] }}</span>
                     @if($isActive)
@@ -634,7 +655,7 @@
             @endif
         </nav>
 
-        <div class="m-4 rounded-xl border border-white/10 bg-[#0b0b0d] p-3.5">
+        <div class="m-4 rounded-xl border border-white/10 bg-[#0b0b0d] p-3.5 space-y-2.5">
             <div class="flex items-center gap-3">
                 <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#fcc803] text-xs font-bold text-[#19191e]">
                     {{ $iniciales }}
@@ -656,6 +677,17 @@
                     </button>
                 </form>
             </div>
+            <button
+                type="button"
+                @click="passwordModal = true; sidebarOpen = false"
+                class="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/[.04] px-2.5 py-1.5 text-[11px] font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+            >
+                <svg class="h-3.5 w-3.5 text-[#fcc803]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 11V7a5 5 0 0110 0v4" />
+                </svg>
+                Cambiar mi contraseña
+            </button>
         </div>
     </aside>
 
@@ -722,7 +754,19 @@
         </header>
 
         <main class="guardia-form guardia-table mx-auto max-w-[1500px] px-4 py-6 sm:px-6 md:py-8 lg:px-9">
-            @if(! $enHorarioGuardia && $estadoHorario['mensaje'])
+            @if(($estadoHorario['prorroga_activa'] ?? false) && !empty($estadoHorario['prorroga_hasta']))
+                <div class="mb-5 flex items-start gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-medium text-emerald-900">
+                    <svg class="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <div>
+                        <p class="font-bold">Prórroga de relevo activa · Hasta las {{ $estadoHorario['prorroga_hasta'] }}</p>
+                        <p class="mt-0.5 text-xs">El Supervisor de Guardia extendió tu tiempo de turno por retraso del relevo. Puedes seguir registrando ingresos, salidas y novedades normalmente.</p>
+                    </div>
+                </div>
+            @endif
+
+            @if(! $enHorarioGuardia && $estadoHorario['mensaje'] && !($user && $user->isSecretaria()))
                 <div class="mb-5 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
                     <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -771,6 +815,44 @@
             </svg>
         </span>
         <span x-text="toastMessage"></span>
+    </div>
+
+    <!-- Modal Cambiar Mi Contraseña -->
+    <div x-show="passwordModal" x-cloak class="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4">
+        <div class="guardia-modal-surface w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl" @click.outside="passwordModal = false">
+            <div class="flex items-center justify-between bg-[#19191e] px-5 py-4 text-white">
+                <div>
+                    <p class="text-[10px] uppercase tracking-[.18em] text-[#fcc803]">Seguridad de cuenta</p>
+                    <h2 class="mt-0.5 text-base font-bold">Cambiar mi contraseña</h2>
+                </div>
+                <button type="button" @click="passwordModal = false" class="text-white/60 hover:text-white">✕</button>
+            </div>
+            <form method="POST" action="{{ route('guardia.mi-contrasena') }}" class="guardia-form space-y-4 p-5">
+                @csrf
+                <div>
+                    <label>Contraseña actual *</label>
+                    <div class="mt-1.5">
+                        <input type="password" name="current_password" required placeholder="Ingresa tu contraseña actual">
+                    </div>
+                </div>
+                <div>
+                    <label>Nueva contraseña *</label>
+                    <div class="mt-1.5">
+                        <input type="password" name="password" required minlength="6" placeholder="Mínimo 6 caracteres">
+                    </div>
+                </div>
+                <div>
+                    <label>Confirmar nueva contraseña *</label>
+                    <div class="mt-1.5">
+                        <input type="password" name="password_confirmation" required minlength="6" placeholder="Repetir nueva contraseña">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="passwordModal = false" class="btn-secondary">Cancelar</button>
+                    <button type="submit" class="btn-primary">Guardar contraseña</button>
+                </div>
+            </form>
+        </div>
     </div>
 
     @stack('scripts')

@@ -157,6 +157,15 @@
         @endforelse
     @endif
 
+    @if(!$esSalonero)
+        <div class="section-bar">VEHÍCULOS QUE PERMANECEN DENTRO</div>
+        @forelse($dentro as $idx => $v)
+            <div class="list-item">{{ $idx + 1 }}. <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | ingreso {{ $v['ingreso'] ?? '' }} | {{ $v['destino'] ?? '' }}</div>
+        @empty
+            <p>Ningún vehículo permanece dentro.</p>
+        @endforelse
+    @endif
+
     <div class="section-bar">NOVEDADES DEL TURNO</div>
     @forelse($novedades as $idx => $n)
         <div class="list-item">
@@ -170,15 +179,6 @@
     @empty
         <p>Sin novedades registradas.</p>
     @endforelse
-
-    @if(!$esSalonero)
-        <div class="section-bar">VEHÍCULOS QUE PERMANECEN DENTRO</div>
-        @forelse($dentro as $idx => $v)
-            <div class="list-item">{{ $idx + 1 }}. <strong>{{ $v['placa'] ?? '' }}</strong> | {{ $v['conductor'] ?? '' }} | ingreso {{ $v['ingreso'] ?? '' }} | {{ $v['destino'] ?? '' }}</div>
-        @empty
-            <p>Ningún vehículo permanece dentro.</p>
-        @endforelse
-    @endif
 
     <div class="section-bar">OBSERVACIONES DEL TURNO</div>
     <p>{{ $informe->observaciones ?: 'Sin observaciones.' }}</p>

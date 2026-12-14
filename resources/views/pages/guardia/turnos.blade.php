@@ -62,12 +62,65 @@
     <div x-data="{
         view: @js($view),
         closing: false,
+        relevoModal: false,
         showLimpieza: false,
         outgoing: @js($guardiaDefaultSaliente),
         incoming: @js($guardiaDefaultEntrante),
         notes: '',
         important: '',
         selectedReport: @js($selectedReportInit),
+        relevo: @js($relevoInicial),
+        camarasFalla: [],
+        initRelevoHora() {
+            const d = new Date();
+            this.relevo.hora_relevo = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        },
+        toggleCamara(num) {
+            const idx = this.camarasFalla.indexOf(num);
+            if (idx >= 0) {
+                this.camarasFalla.splice(idx, 1);
+            } else {
+                this.camarasFalla.push(num);
+            }
+            this.camarasFalla.sort((a, b) => a - b);
+            this.actualizarTextoCamaras();
+        },
+        limpiarCamaras() {
+            this.camarasFalla = [];
+            this.actualizarTextoCamaras();
+        },
+        actualizarTextoCamaras() {
+            if (this.camarasFalla.length === 0) {
+                this.relevo.camaras_texto = 'Todas las 42 cámaras se encuentran funcionando correctamente';
+                return;
+            }
+            if (this.camarasFalla.length === 1) {
+                this.relevo.camaras_texto = `camaras en falla ${this.camarasFalla[0]}.`;
+                return;
+            }
+            const todasMenosUltima = this.camarasFalla.slice(0, -1).join(', ');
+            const ultima = this.camarasFalla[this.camarasFalla.length - 1];
+            this.relevo.camaras_texto = `camaras en falla ${todasMenosUltima} y ${ultima}.`;
+        },
+        marcarInstalacionesSinNovedad() {
+            this.relevo.instalaciones_encabezado = 'Todas las instalaciones se encuentran sin novedad';
+            this.relevo.instalaciones_detalles_texto = '';
+        },
+        marcarInstalacionesConNovedad() {
+            this.relevo.instalaciones_encabezado = 'Parte de las instalaciones se encuentran con las siguientes novedades';
+            if (!this.relevo.instalaciones_detalles_texto.trim()) {
+                this.relevo.instalaciones_detalles_texto = [
+                    'salón estrella dorada sin novedad',
+                    'salón estrella plateada sin novedad',
+                    'jardín parrillero sin novedad',
+                    'salón infantil sin novedad',
+                    'salón alto de la alianza sin novedad',
+                    'salón reposo del guerrero sin novedad',
+                    'snack cerrado',
+                    'karaoke cerrado',
+                ].join('\n');
+            }
+        }
     }">
         <!-- Vista: Generar informe de cierre de turno -->
         <div x-show="closing" x-cloak>
@@ -268,11 +321,11 @@
                         <input type="hidden" name="guardia_entrante" :value="incoming">
                         <input type="hidden" name="observaciones" :value="notes">
                         <input type="hidden" name="novedades_importantes" :value="important">
-                        <button type="submit" @disabled(!$enHorario) class="btn-primary min-h-12 w-full justify-center py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50">
+                        <button type="submit" class="btn-primary min-h-12 w-full justify-center py-3 text-sm">
                             <svg class="h-[17px] w-[17px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5-3V7a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-3" />
                             </svg>
-                            {{ $enHorario ? 'Confirmar y generar informe' : 'Solo lectura fuera de turno' }}
+                            Confirmar y generar informe
                         </button>
                     </form>
 
@@ -283,26 +336,314 @@
             </div>
         </div>
 
+        <!-- Vista: Reporte de Relevo del Servicio de Seguridad (PDF) -->
+        <div x-show="relevoModal" x-cloak>
+            <x-guardia::page-title
+                eyebrow="Relevo oficial"
+                title="Reporte · Relevo del Servicio de Seguridad"
+                description="Revise o edite los datos autollenados (personal, 42 cámaras, parqueo, eventos de Secretaría y consignas) y descargue el PDF."
+            >
+                <x-slot:action>
+                    <button type="button" @click="relevoModal = false" class="btn-secondary w-full justify-center sm:w-auto">
+                        <svg class="h-4 w-4 rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-7-7l7 7-7 7" />
+                        </svg>
+                        Volver a turnos
+                    </button>
+                </x-slot:action>
+            </x-guardia::page-title>
+
+            <form method="POST" action="{{ route('guardia.turnos.relevo-pdf') }}" class="space-y-5">
+                @csrf
+
+                <!-- Encabezado y 1. PERSONAL -->
+                <x-guardia::card class="p-4 sm:p-6">
+                    <div class="mb-4 rounded-xl bg-[#19191e] p-4 text-white">
+                        <p class="text-[11px] font-bold tracking-wider text-[#fcc803]">CÍRCULO DE OFICIALES DEL EJÉRCITO · FILIAL "LA PAZ"</p>
+                        <p class="mt-0.5 text-sm font-bold">RELEVO DEL SERVICIO DE SEGURIDAD</p>
+                    </div>
+
+                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <div>
+                            <label>Fecha (automática) *</label>
+                            <div class="mt-1.5">
+                                <input type="text" name="fecha_texto" x-model="relevo.fecha_texto" required>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between">
+                                <label>Hora de relevo / cierre *</label>
+                                <button type="button" @click="initRelevoHora()" class="text-[11px] font-bold text-[#e30262] hover:underline">Hora actual</button>
+                            </div>
+                            <div class="mt-1.5">
+                                <input type="text" name="hora_relevo" x-model="relevo.hora_relevo" required placeholder="07:00">
+                            </div>
+                        </div>
+                        <div>
+                            <label>1. Fiscal de servicio (editable) *</label>
+                            <div class="mt-1.5">
+                                <input type="text" name="fiscal_servicio" x-model="relevo.fiscal_servicio" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label>Personal Saliente *</label>
+                            <div class="mt-1.5">
+                                <input type="text" name="personal_saliente" x-model="relevo.personal_saliente" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label>Personal Entrante *</label>
+                            <div class="mt-1.5">
+                                <input type="text" name="personal_entrante" x-model="relevo.personal_entrante" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label>Observación de personal</label>
+                            <div class="mt-1.5">
+                                <input type="text" name="personal_nota" x-model="relevo.personal_nota" placeholder="Sin novedad">
+                            </div>
+                        </div>
+                    </div>
+                </x-guardia::card>
+
+                <!-- 2. NOVEDADES DE INSTALACIONES (incluye 42 cámaras rápidas) -->
+                <x-guardia::card class="p-4 sm:p-6">
+                    <h3 class="text-sm font-bold text-[#26262b]">2. NOVEDADES DE INSTALACIONES</h3>
+
+                    <div class="mt-4 space-y-4">
+                        <div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label>Punto 1 · Puerta / ingreso peatonal *</label>
+                                <div class="flex gap-1.5">
+                                    <button type="button" @click="relevo.puerta_peatonal = 'ingreso peatonal abierto'" class="rounded-md border border-[#dedbdd] px-2.5 py-1 text-[11px] font-semibold hover:border-[#e30262]">
+                                        Ingreso peatonal abierto
+                                    </button>
+                                    <button type="button" @click="relevo.puerta_peatonal = 'Puertas del peatonal cerrado'" class="rounded-md border border-[#dedbdd] px-2.5 py-1 text-[11px] font-semibold hover:border-[#e30262]">
+                                        Puertas del peatonal cerrado
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mt-1.5">
+                                <input type="text" name="puerta_peatonal" x-model="relevo.puerta_peatonal" required>
+                            </div>
+                        </div>
+
+                        <!-- Selector rápido de las 42 cámaras -->
+                        <div class="rounded-xl border border-[#dedbdd] bg-[#faf8f8] p-3.5 sm:p-4 guardia-card">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <label class="text-xs font-bold">Punto 2 · Estado de las 42 cámaras</label>
+                                    <p class="text-[11px] text-[#6c6c75]">Toca únicamente los números de cámara que estén con falla (rojo).</p>
+                                </div>
+                                <button type="button" @click="limpiarCamaras()" class="btn-secondary !px-3 !py-1.5 !text-xs">
+                                    Todas funcionando (42/42)
+                                </button>
+                            </div>
+
+                            <div class="mt-3 grid grid-cols-7 gap-1.5 sm:grid-cols-[repeat(14,minmax(0,1fr))]">
+                                <template x-for="num in 42" :key="num">
+                                    <button
+                                        type="button"
+                                        @click="toggleCamara(num)"
+                                        class="h-9 rounded-lg border text-xs font-bold transition"
+                                        :class="camarasFalla.includes(num) ? 'border-red-600 bg-red-600 text-white shadow-sm' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-[#e30262]'"
+                                        x-text="num"
+                                    ></button>
+                                </template>
+                            </div>
+
+                            <div class="mt-3">
+                                <label class="text-[11px]">Texto generado para cámaras *</label>
+                                <div class="mt-1">
+                                    <input type="text" name="camaras_texto" x-model="relevo.camaras_texto" required>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label>Punto 3 · Instalaciones *</label>
+                                <div class="flex gap-1.5">
+                                    <button type="button" @click="marcarInstalacionesSinNovedad()" class="rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                                        Todas sin novedad
+                                    </button>
+                                    <button type="button" @click="marcarInstalacionesConNovedad()" class="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                                        Detallar salones / áreas
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="mt-1.5">
+                                <input type="text" name="instalaciones_encabezado" x-model="relevo.instalaciones_encabezado" required>
+                            </div>
+                            <div class="mt-2">
+                                <label class="text-[11px] text-[#6c6c75]">Detalle por ambiente (una línea por punto; déjalo vacío si todas están sin novedad)</label>
+                                <textarea name="instalaciones_detalles_texto" rows="5" x-model="relevo.instalaciones_detalles_texto" class="mt-1"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </x-guardia::card>
+
+                <!-- 3. NOVEDADES DE PARQUEO (autollenado desde BD, editable) -->
+                <x-guardia::card class="p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-[#26262b]">3. NOVEDADES DE PARQUEO</h3>
+                        <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                            Autollenado según registros actuales (editable)
+                        </span>
+                    </div>
+
+                    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <label>Vehículos parqueados *</label>
+                            <div class="mt-1.5">
+                                <input type="number" min="0" name="vehiculos_parqueados" x-model="relevo.vehiculos_parqueados" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label>Parqueos libres *</label>
+                            <div class="mt-1.5">
+                                <input type="number" min="0" name="parqueos_libres" x-model="relevo.parqueos_libres" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label>Vehículos del COE *</label>
+                            <div class="mt-1.5">
+                                <input type="number" min="0" name="vehiculos_coe" x-model="relevo.vehiculos_coe" required>
+                            </div>
+                        </div>
+                        <div>
+                            <label>Motos parqueados *</label>
+                            <div class="mt-1.5">
+                                <input type="number" min="0" name="motos_parqueados" x-model="relevo.motos_parqueados" required>
+                            </div>
+                        </div>
+                        <div class="sm:col-span-2 lg:col-span-4">
+                            <label>Detalle de vehículos del COE dentro (una línea por vehículo, opcional)</label>
+                            <div class="mt-1.5">
+                                <textarea name="vehiculos_coe_detalles_texto" rows="2" x-model="relevo.vehiculos_coe_detalles_texto" placeholder="Ej.: Caldina (se encuentra parqueado en gerencia)"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </x-guardia::card>
+
+                <!-- 4. ÁREAS EN FUNCIONAMIENTO -->
+                <x-guardia::card class="p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-[#26262b]">4. ÁREAS EN FUNCIONAMIENTO</h3>
+                        <span class="text-[11px] text-[#6c6c75]">Marca las áreas que se encuentran en funcionamiento (✓)</span>
+                    </div>
+
+                    <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <template x-for="(areaFunc, afIdx) in relevo.areas_funcionamiento" :key="afIdx">
+                            <label
+                                class="flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3.5 transition guardia-card"
+                                :class="areaFunc.activa ? 'border-emerald-400 bg-emerald-50/70' : 'border-[#ece9ea] bg-[#faf8f8]'"
+                            >
+                                <input type="hidden" :name="`areas_funcionamiento[${afIdx}][nombre]`" :value="areaFunc.nombre">
+                                <input type="hidden" :name="`areas_funcionamiento[${afIdx}][activa]`" :value="areaFunc.activa ? 1 : 0">
+                                <div class="flex items-center gap-2.5">
+                                    <input type="checkbox" x-model="areaFunc.activa" class="h-4 w-4 accent-[#e30262]">
+                                    <span class="text-sm font-semibold text-[#26262b]" x-text="areaFunc.nombre"></span>
+                                </div>
+                                <span
+                                    class="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold"
+                                    :class="areaFunc.activa ? 'bg-emerald-600 text-white' : 'bg-red-100 text-red-600'"
+                                    x-text="areaFunc.activa ? '✓' : '✗'"
+                                ></span>
+                            </label>
+                        </template>
+                    </div>
+                </x-guardia::card>
+
+                <!-- 5. EVENTOS PROGRAMADOS (autollenado desde Secretaría, editable) -->
+                <x-guardia::card class="p-4 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-bold text-[#26262b]">5. EVENTOS PROGRAMADOS</h3>
+                        <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="relevo.cronograma_desde_secretaria ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'" x-text="relevo.cronograma_desde_secretaria ? '✓ Cargado de Secretaría COE hoy (editable)' : 'Plantilla base (editable manualmente)'"></span>
+                    </div>
+
+                    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                        <template x-for="(salon, sIdx) in relevo.eventos_salones" :key="sIdx">
+                            <div class="rounded-xl border border-[#ece9ea] bg-[#faf8f8] p-3 guardia-card">
+                                <input type="hidden" :name="`eventos_salones[${sIdx}][nombre]`" :value="salon.nombre">
+                                <label class="text-xs font-bold" x-text="salon.nombre"></label>
+                                <div class="mt-1">
+                                    <input type="text" :name="`eventos_salones[${sIdx}][estado]`" x-model="salon.estado" placeholder="sin novedad / con actividad">
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="mt-4 border-t border-[#ece9ea] pt-4">
+                        <p class="mb-2 text-xs font-bold uppercase tracking-wider text-[#8c8c94]">OTRAS AREAS:</p>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <template x-for="(area, aIdx) in relevo.eventos_otras_areas" :key="aIdx">
+                                <div class="rounded-xl border border-[#ece9ea] bg-[#faf8f8] p-3 guardia-card">
+                                    <input type="hidden" :name="`eventos_otras_areas[${aIdx}][nombre]`" :value="area.nombre">
+                                    <label class="text-xs font-bold" x-text="area.nombre"></label>
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <input type="text" :name="`eventos_otras_areas[${aIdx}][estado]`" x-model="area.estado" class="flex-1">
+                                        <button type="button" @click="area.estado = 'abierto'" class="rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">abierto</button>
+                                        <button type="button" @click="area.estado = 'cerrado'" class="rounded border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700">cerrado</button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </x-guardia::card>
+
+                <!-- 6. CONSIGNAS -->
+                <x-guardia::card class="p-4 sm:p-6">
+                    <h3 class="text-sm font-bold text-[#26262b]">6. CONSIGNAS</h3>
+                    <div class="mt-3 space-y-3">
+                        <div>
+                            <label>Disposiciones / consignas *</label>
+                            <div class="mt-1.5">
+                                <textarea name="consignas_texto" rows="3" x-model="relevo.consignas_texto"></textarea>
+                            </div>
+                        </div>
+                        <div class="rounded-xl border border-[#ece9ea] bg-[#faf8f8] p-3 text-xs text-[#6c6c75] guardia-card">
+                            <p><strong>Pie automático del documento:</strong></p>
+                            <p class="mt-1">Fecha: <span x-text="relevo.fecha_corta"></span></p>
+                            <p>COE FILIAL "LA PAZ"</p>
+                        </div>
+                    </div>
+                </x-guardia::card>
+
+                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                    <button type="button" @click="relevoModal = false" class="btn-secondary justify-center">Cancelar</button>
+                    <button type="submit" class="btn-primary min-h-12 justify-center px-6 py-3 text-sm">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                        </svg>
+                        Generar y descargar Reporte PDF
+                    </button>
+                </div>
+            </form>
+        </div>
+
         <!-- Vista principal: Turnos / Informes de turnos -->
-        <div x-show="!closing">
+        <div x-show="!closing && !relevoModal">
             <x-guardia::page-title
                 eyebrow="Gestión de guardia"
                 title="Turnos e informes"
                 :description="$esSalonero ? 'Horario diario de atención de lunes a domingo (08:30 – 17:30) y emisión de informes.' : 'Consulte la asignación de turnos y genere el informe institucional al finalizar su turno.'"
             >
                 <x-slot:action>
-                    @if($enHorario)
-                        <button type="button" @click="closing = true" class="btn-primary min-h-11 w-full justify-center sm:w-auto">
+                    <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                        <button type="button" @click="closing = true; relevoModal = false" class="btn-primary min-h-11 w-full justify-center sm:w-auto">
                             <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5-3V7a2 2 0 00-2-2H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-3" />
                             </svg>
                             Cerrar turno y generar informe
                         </button>
-                    @else
-                        <span class="inline-flex w-full justify-center rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 sm:w-auto">
-                            Solo lectura fuera de turno
-                        </span>
-                    @endif
+                        <button type="button" @click="relevoModal = true; closing = false" class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[9px] bg-[#fcc803] px-4 py-2.5 text-[13px] font-bold text-[#19191e] transition hover:brightness-95 sm:w-auto">
+                            <svg class="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            Reporte de relevo (PDF)
+                        </button>
+                    </div>
                 </x-slot:action>
             </x-guardia::page-title>
 
@@ -359,11 +700,9 @@
                             <p class="text-xs font-semibold uppercase tracking-wider text-[#8c8c94]">Cierre de jornada</p>
                             <p class="mt-1 text-lg font-bold">Informe de novedades</p>
                             <p class="mt-2 text-xs text-[#6c6c75]">Al terminar tu turno puedes generar el documento PDF con todas las novedades y fotografías del día.</p>
-                            @if($enHorario)
-                                <button type="button" @click="closing = true" class="btn-primary mt-4 w-full justify-center sm:w-auto">
-                                    Cerrar turno ahora
-                                </button>
-                            @endif
+                            <button type="button" @click="closing = true; relevoModal = false" class="btn-primary mt-4 w-full justify-center sm:w-auto">
+                                Cerrar turno ahora
+                            </button>
                         </x-guardia::card>
                     </div>
                 @else
@@ -441,6 +780,63 @@
                             </x-guardia::card>
                         @endforeach
                     </div>
+
+                    @if($puedeAsignarTurnos)
+                        @php
+                            $guardiasConProrroga = $guardiasUsuarios->filter(fn ($u) => $u->tieneProrrogaActiva());
+                        @endphp
+                        <x-guardia::card class="mt-5 p-5">
+                            <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-[#e30262]">Cobertura por retraso de relevo</p>
+                                    <h3 class="text-sm font-bold text-[#26262b]">Asignar prórroga de turno a un guardia</h3>
+                                    <p class="text-xs text-[#6c6c75]">Si el guardia entrante se retrasa, habilite tiempo extra al guardia saliente para que siga registrando vehículos y novedades normalmente.</p>
+                                </div>
+                            </div>
+
+                            <form method="POST" action="{{ route('guardia.turnos.prorroga') }}" class="mt-4 grid gap-3 sm:grid-cols-[1fr_220px_auto]">
+                                @csrf
+                                <select name="user_id" required>
+                                    @foreach($guardiasUsuarios as $gu)
+                                        <option value="{{ $gu->id }}">
+                                            {{ $gu->name }} — {{ $gu->rol === 'GUARDIA_SALONERO' ? 'Salonero (08:30–17:30)' : ($gu->guardiaTurno ? $gu->guardiaTurno->nombre : 'Sin turno') }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <select name="minutos" required>
+                                    <option value="15">+15 minutos</option>
+                                    <option value="30" selected>+30 minutos</option>
+                                    <option value="45">+45 minutos</option>
+                                    <option value="60">+1 hora</option>
+                                    <option value="120">+2 horas</option>
+                                    <option value="180">+3 horas</option>
+                                    <option value="240">+4 horas</option>
+                                    <option value="0">Quitar prórroga</option>
+                                </select>
+                                <button type="submit" class="btn-primary justify-center">Asignar tiempo extra</button>
+                            </form>
+
+                            @if($guardiasConProrroga->isNotEmpty())
+                                <div class="mt-4 space-y-2 border-t border-[#ece9ea] pt-3">
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-[#8c8c94]">Prórrogas activas ahora</p>
+                                    @foreach($guardiasConProrroga as $gp)
+                                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs">
+                                            <span>
+                                                <strong class="text-emerald-900">{{ $gp->name }}</strong>
+                                                <span class="text-emerald-700">· habilitado hasta las <strong>{{ $gp->prorroga_relevo_hasta->format('H:i') }}</strong></span>
+                                            </span>
+                                            <form method="POST" action="{{ route('guardia.turnos.prorroga') }}">
+                                                @csrf
+                                                <input type="hidden" name="user_id" value="{{ $gp->id }}">
+                                                <input type="hidden" name="minutos" value="0">
+                                                <button type="submit" class="text-xs font-bold text-red-600 hover:underline">Finalizar prórroga</button>
+                                            </form>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </x-guardia::card>
+                    @endif
                 @endif
             </div>
 

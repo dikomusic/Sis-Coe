@@ -27,12 +27,25 @@ class LoginController extends Controller
 
             $user = Auth::user();
 
+            if (! $user->estaVigente()) {
+                $fechaExp = $user->acceso_hasta?->format('d/m/Y H:i') ?? '';
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()->withErrors([
+                    'email' => "Tu acceso temporal expiró el {$fechaExp}. Tu cuenta sigue registrada pero sin acceso; solicita ampliación al Supervisor de Guardia.",
+                ])->onlyInput('email');
+            }
+
             if ($user->isAdmin()) {
                 return redirect()->route('admin.dashboard');
             } elseif ($user->isCajero()) {
                 return redirect()->route('cajas.index');
             } elseif ($user->isSupervisorGuardia()) {
                 return redirect()->route('guardia.index');
+            } elseif ($user->isSecretaria()) {
+                return redirect()->route('guardia.eventos.index');
             } elseif ($user->isGuardiaSalonero()) {
                 return redirect()->route('guardia.novedades');
             } elseif ($user->isGuardia()) {

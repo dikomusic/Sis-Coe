@@ -43,6 +43,10 @@ class UsuarioService
                 'rol' => strtoupper(trim((string) $datos['rol'])),
             ];
 
+            if (array_key_exists('acceso_hasta', $datos)) {
+                $payload['acceso_hasta'] = $datos['acceso_hasta'];
+            }
+
             if (!empty($datos['password'])) {
                 $payload['password'] = Hash::make($datos['password']);
             }

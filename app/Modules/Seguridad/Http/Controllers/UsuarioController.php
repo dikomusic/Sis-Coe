@@ -44,7 +44,7 @@ class UsuarioController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|min:6|confirmed',
-            'rol' => 'required|in:ADMIN,CAJERO,CAJAS,USUARIO,INVITADO,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA',
+            'rol' => 'required|in:ADMIN,CAJERO,CAJAS,USUARIO,INVITADO,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA,SECRETARIA',
             'turno_codigo' => 'nullable|in:MANANA,TARDE,NOCHE',
         ]);
 
@@ -70,7 +70,7 @@ class UsuarioController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($usuario->id)],
-            'rol' => 'required|in:ADMIN,CAJERO,CAJAS,USUARIO,INVITADO,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA',
+            'rol' => 'required|in:ADMIN,CAJERO,CAJAS,USUARIO,INVITADO,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA,SECRETARIA',
             'password' => 'nullable|min:6|confirmed',
             'turno_codigo' => 'nullable|in:MANANA,TARDE,NOCHE',
         ]);

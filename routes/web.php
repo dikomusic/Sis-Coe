@@ -42,6 +42,7 @@ Route::middleware('auth')->group(function () {
         if ($user->isAdmin()) return redirect()->route('admin.dashboard');
         if ($user->isCajero()) return redirect()->route('cajas.index');
         if ($user->isSupervisorGuardia()) return redirect()->route('guardia.index');
+        if ($user->isSecretaria()) return redirect()->route('guardia.eventos.index');
         if ($user->isGuardiaSalonero()) return redirect()->route('guardia.novedades');
         if ($user->isGuardia()) return redirect()->route('guardia.control');
         if ($user->isUsuario()) return redirect()->route('usuario.dashboard');
@@ -154,17 +155,30 @@ Route::middleware('auth')->group(function () {
     // MÓDULO GUARDIA (AISLADO)
     // ====================================================
     Route::prefix('guardia')->name('guardia.')->group(function () {
-        // Novedades, turnos e informes (accesibles también para GUARDIA_SALONERO; escritura sujeta a horario)
+        // Perfil propio de Guardia (cambio de contraseña por el propio usuario, sin bloqueo por horario)
+        Route::middleware('role:ADMIN,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA,SECRETARIA')->group(function () {
+            Route::post('/mi-contrasena', [App\Modules\Guardia\Http\Controllers\GuardiaPerfilController::class, 'cambiarContrasena'])
+                ->name('mi-contrasena');
+        });
+
+        // Cronograma de eventos del COE (SECRETARIA, ADMIN y SUPERVISOR_GUARDIA)
+        Route::middleware('role:ADMIN,SUPERVISOR_GUARDIA,SECRETARIA')->prefix('eventos')->name('eventos.')->group(function () {
+            Route::get('/', [App\Modules\Guardia\Http\Controllers\EventosCoeController::class, 'index'])->name('index');
+            Route::post('/', [App\Modules\Guardia\Http\Controllers\EventosCoeController::class, 'store'])->name('store');
+        });
+
+        // Novedades, turnos e informes (cerrar turno e informes accesibles aunque esté fuera de horario)
         Route::middleware('role:ADMIN,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA')->group(function () {
             Route::get('/novedades', [NovedadController::class, 'index'])->name('novedades');
             Route::get('/turnos', [TurnoController::class, 'index'])->name('turnos');
+            Route::post('/turnos/cerrar', [TurnoController::class, 'cerrarTurno'])->name('turnos.cerrar');
+            Route::post('/turnos/reporte-relevo-pdf', [TurnoController::class, 'generarReporteRelevoPdf'])->name('turnos.relevo-pdf');
             Route::get('/informes/{id}/pdf', [TurnoController::class, 'descargarPdf'])->name('informes.pdf');
             Route::post('/informes/{id}/reintentar', [TurnoController::class, 'reintentarEnvio'])->name('informes.reintentar');
             Route::post('/informes/{id}/whatsapp', [TurnoController::class, 'enviarWhatsapp'])->name('informes.whatsapp');
 
             Route::middleware('guardia.horario')->group(function () {
                 Route::post('/novedades', [NovedadController::class, 'store'])->name('novedades.store');
-                Route::post('/turnos/cerrar', [TurnoController::class, 'cerrarTurno'])->name('turnos.cerrar');
                 Route::post('/informes/{id}/rectificar', [TurnoController::class, 'rectificar'])->name('informes.rectificar');
             });
         });
@@ -202,6 +216,7 @@ Route::middleware('auth')->group(function () {
         // Administración de usuarios de Guardia, asignación de turnos y mantenimiento (ADMIN y SUPERVISOR_GUARDIA)
         Route::middleware('role:ADMIN,SUPERVISOR_GUARDIA')->group(function () {
             Route::post('/turnos/asignar', [TurnoController::class, 'asignarGuardia'])->name('turnos.asignar');
+            Route::post('/turnos/prorroga-relevo', [TurnoController::class, 'asignarProrrogaRelevo'])->name('turnos.prorroga');
             Route::post('/relevos', [TurnoController::class, 'registrarRelevo'])->name('relevos.store');
             Route::post('/novedades/vaciar', [NovedadController::class, 'vaciar'])->name('novedades.vaciar');
             Route::post('/historial/vaciar', [GuardiaController::class, 'vaciarHistorial'])->name('historial.vaciar');

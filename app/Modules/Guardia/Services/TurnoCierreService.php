@@ -2,6 +2,7 @@
 
 namespace App\Modules\Guardia\Services;
 
+use App\Models\GuardiaCronogramaEvento;
 use App\Models\GuardiaInformeTurno;
 use App\Models\GuardiaMovimiento;
 use App\Models\GuardiaNovedad;
@@ -230,5 +231,94 @@ class TurnoCierreService
         return $this->turnoRepo->actualizarEstadoInforme($informeId, [
             'whatsapp_enviado' => true,
         ]);
+    }
+
+    public function datosInicialesRelevo(?User $user = null): array
+    {
+        $turnos = $this->turnoRepo->listarTurnos();
+        $actualInfo = $this->turnoActualInfo();
+        $siguienteCodigo = match ($actualInfo['codigo']) {
+            'MANANA' => 'TARDE',
+            'TARDE' => 'NOCHE',
+            default => 'MANANA',
+        };
+        $turnoSiguiente = $turnos->firstWhere('codigo', $siguienteCodigo);
+        $entranteNombre = $turnoSiguiente?->guardia_asignado && $turnoSiguiente->guardia_asignado !== 'Por asignar'
+            ? $turnoSiguiente->guardia_asignado
+            : 'Por definir';
+
+        $salienteNombre = $user?->name ?: ($turnos->firstWhere('codigo', $actualInfo['codigo'])?->guardia_asignado ?: 'Guardia de turno');
+
+        $dentro = $this->movimientoRepo->getVehiculosDentro();
+        $conVehiculo = $dentro->where('con_vehiculo', true);
+        $motos = $conVehiculo->where('tipo_vehiculo', 'Motocicleta');
+        $vehiculosNoMoto = $conVehiculo->where('tipo_vehiculo', '!=', 'Motocicleta');
+        $vehiculosCoe = $conVehiculo->filter(function (GuardiaMovimiento $m) {
+            return in_array($m->categoria, ['Institucional', 'COE'], true)
+                || $m->tipo_vehiculo === 'Institucional';
+        });
+
+        $coeDetalles = $vehiculosCoe->map(function (GuardiaMovimiento $m) {
+            $etiqueta = $m->placa_display && $m->placa_display !== 'Sin placa'
+                ? $m->placa_display
+                : ($m->conductor ?: 'Vehículo COE');
+            $lugar = $m->destino ? " (se encuentra parqueado en {$m->destino})" : ' (se encuentra parqueado)';
+
+            return $etiqueta . $lugar;
+        })->values()->all();
+
+        $cronogramaHoy = GuardiaCronogramaEvento::whereDate('fecha', now()->toDateString())->first();
+        $plantilla = GuardiaCronogramaEvento::plantillaPorDefecto();
+
+        $codigoTurnoUsuario = $user?->fresh(['guardiaTurno'])?->guardiaTurno?->codigo ?? $actualInfo['codigo'];
+        $horaFinTurno = $user?->isGuardiaSalonero()
+            ? '17:30'
+            : match ($codigoTurnoUsuario) {
+                'MANANA' => '15:00',
+                'TARDE' => '23:00',
+                'NOCHE' => '07:00',
+                default => now()->format('H:i'),
+            };
+
+        $fechaCorta = strtoupper(str_replace('.', '', now()->locale('es')->isoFormat('D- MMM-YY')));
+
+        return [
+            'fecha_texto' => now()->locale('es')->isoFormat('D [de] MMMM [de] YYYY'),
+            'fecha_corta' => $fechaCorta,
+            'hora_relevo' => $horaFinTurno,
+            'personal_saliente' => "Sr. ( {$salienteNombre} )",
+            'personal_entrante' => "Sr. ( {$entranteNombre} )",
+            'fiscal_servicio' => 'Sof. Hilari',
+            'personal_nota' => 'Sin novedad',
+            'puerta_peatonal' => 'ingreso peatonal abierto',
+            'camaras_texto' => 'Todas las 42 cámaras se encuentran funcionando correctamente',
+            'instalaciones_encabezado' => 'Todas las instalaciones se encuentran sin novedad',
+            'instalaciones_detalles_texto' => implode("\n", [
+                'salón estrella dorada sin novedad',
+                'salón estrella plateada sin novedad',
+                'jardín parrillero sin novedad',
+                'salón infantil sin novedad',
+                'salón alto de la alianza sin novedad',
+                'salón reposo del guerrero sin novedad',
+                'snack cerrado',
+                'karaoke cerrado',
+            ]),
+            'vehiculos_parqueados' => $vehiculosNoMoto->count(),
+            'parqueos_libres' => max(0, ControlAccesoService::CAPACIDAD_GARAJE - $conVehiculo->count()),
+            'vehiculos_coe' => $vehiculosCoe->count(),
+            'vehiculos_coe_detalles_texto' => implode("\n", $coeDetalles),
+            'motos_parqueados' => $motos->count(),
+            'areas_funcionamiento' => [
+                ['nombre' => 'Piscina', 'activa' => true],
+                ['nombre' => 'Cancha Polifuncional', 'activa' => false],
+                ['nombre' => 'Sauna', 'activa' => false],
+                ['nombre' => 'Gimnasio', 'activa' => true],
+                ['nombre' => 'Fronton', 'activa' => false],
+            ],
+            'cronograma_desde_secretaria' => $cronogramaHoy !== null,
+            'eventos_salones' => ($cronogramaHoy && !empty($cronogramaHoy->salones)) ? $cronogramaHoy->salones : $plantilla['salones'],
+            'eventos_otras_areas' => ($cronogramaHoy && !empty($cronogramaHoy->otras_areas)) ? $cronogramaHoy->otras_areas : $plantilla['otras_areas'],
+            'consignas_texto' => 'De 19:00 a 07:00 se deberá utilizar el retén metálico y habilitar únicamente el carril con brazo mecánico para el ingreso y salida vehicular.',
+        ];
     }
 }

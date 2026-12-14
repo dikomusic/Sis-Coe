@@ -7,11 +7,11 @@
         ]);
     @endphp
 
-    <div x-data="{ showCreate: false, createRol: 'GUARDIA', editItem: null }">
+    <div x-data="{ showCreate: false, createRol: 'GUARDIA', createLapso: 'sin_limite', editItem: null, deleteItem: null }">
         <x-guardia::page-title
             eyebrow="Supervisión de Guardia"
             title="Personal de Guardia"
-            description="Cree usuarios con rol Guardia o Guardia Salonero, actualice credenciales y asigne turnos."
+            description="Cree usuarios con contraseña genérica inicial, controle la vigencia de acceso y asigne turnos."
         >
             <x-slot:action>
                 <button type="button" @click="showCreate = !showCreate; editItem = null" class="btn-primary">
@@ -53,15 +53,36 @@
                     </div>
                 </div>
                 <div>
-                    <label>Contraseña *</label>
+                    <label>Contraseña inicial (genérica) *</label>
                     <div class="mt-1.5">
-                        <input type="password" name="password" required placeholder="Mínimo 6 caracteres">
+                        <input type="password" name="password" required placeholder="Mínimo 6 caracteres (luego el guardia la cambia)">
                     </div>
                 </div>
                 <div>
                     <label>Confirmar contraseña *</label>
                     <div class="mt-1.5">
                         <input type="password" name="password_confirmation" required placeholder="Repetir contraseña">
+                    </div>
+                </div>
+                <div>
+                    <label>Vigencia / Lapso de acceso</label>
+                    <div class="mt-1.5">
+                        <select name="lapso_tipo" x-model="createLapso">
+                            <option value="sin_limite">Sin límite (permanente)</option>
+                            <option value="7_dias">7 días</option>
+                            <option value="15_dias">15 días</option>
+                            <option value="1_mes">1 mes</option>
+                            <option value="3_meses">3 meses</option>
+                            <option value="6_meses">6 meses</option>
+                            <option value="1_anio">1 año</option>
+                            <option value="fecha_personalizada">Elegir fecha límite exacta</option>
+                        </select>
+                    </div>
+                </div>
+                <div x-show="createLapso === 'fecha_personalizada'" x-cloak>
+                    <label>Acceso permitido hasta *</label>
+                    <div class="mt-1.5">
+                        <input type="date" name="acceso_hasta" :required="createLapso === 'fecha_personalizada'">
                     </div>
                 </div>
                 <div>
@@ -105,7 +126,7 @@
                 <x-guardia::step-title
                     number="E"
                     title="Editar usuario de Guardia"
-                    subtitle="Actualice datos, turno o contraseña"
+                    subtitle="Actualice datos, rol, turno o vigencia (la contraseña solo la cambia el guardia)"
                 />
                 <button type="button" @click="editItem = null" class="text-[#6c6c75] hover:text-[#26262b]">
                     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -130,16 +151,28 @@
                     </div>
                 </div>
                 <div>
-                    <label>Nueva contraseña (opcional)</label>
+                    <label>Vigencia / Lapso de acceso</label>
                     <div class="mt-1.5">
-                        <input type="password" name="password" placeholder="Dejar vacío para conservar">
+                        <select name="lapso_tipo" x-model="editItem.lapso_tipo">
+                            <option value="sin_limite">Sin límite (permanente)</option>
+                            <option value="7_dias">Renovar 7 días desde hoy</option>
+                            <option value="15_dias">Renovar 15 días desde hoy</option>
+                            <option value="1_mes">Renovar 1 mes desde hoy</option>
+                            <option value="3_meses">Renovar 3 meses desde hoy</option>
+                            <option value="6_meses">Renovar 6 meses desde hoy</option>
+                            <option value="1_anio">Renovar 1 año desde hoy</option>
+                            <option value="fecha_personalizada">Fecha límite específica</option>
+                        </select>
                     </div>
                 </div>
-                <div>
-                    <label>Confirmar nueva contraseña</label>
+                <div x-show="editItem.lapso_tipo === 'fecha_personalizada'" x-cloak>
+                    <label>Acceso permitido hasta *</label>
                     <div class="mt-1.5">
-                        <input type="password" name="password_confirmation" placeholder="Repetir contraseña">
+                        <input type="date" name="acceso_hasta" x-model="editItem.acceso_hasta" :required="editItem.lapso_tipo === 'fecha_personalizada'">
                     </div>
+                </div>
+                <div class="sm:col-span-2 rounded-xl border border-[#dedbdd] bg-[#faf8f8] p-3 text-xs text-[#6c6c75]">
+                    <strong>Seguridad de contraseña:</strong> Cada guardia cambia su propia contraseña desde su perfil en la barra lateral. El Supervisor no puede modificar contraseñas de usuarios existentes.
                 </div>
                 <div>
                     <label>Tipo de Guardia *</label>
@@ -192,6 +225,7 @@
                             <th>Correo</th>
                             <th>Rol</th>
                             <th>Turno asignado</th>
+                            <th>Vigencia</th>
                             <th>Acciones</th>
                         </tr>
                     </thead>
@@ -204,7 +238,10 @@
                                     'email' => $g->email,
                                     'rol' => $g->rol,
                                     'turno_codigo' => $g->guardiaTurno?->codigo ?? '',
+                                    'lapso_tipo' => $g->acceso_hasta ? 'fecha_personalizada' : 'sin_limite',
+                                    'acceso_hasta' => $g->acceso_hasta?->format('Y-m-d') ?? '',
                                     'update_url' => route('guardia.usuarios.update', $g->id),
+                                    'destroy_url' => route('guardia.usuarios.destroy', $g->id),
                                 ];
                             @endphp
                             <tr>
@@ -234,23 +271,28 @@
                                     @endif
                                 </td>
                                 <td>
+                                    @if($g->acceso_hasta === null)
+                                        <x-guardia::badge tone="green">Sin límite</x-guardia::badge>
+                                    @elseif(!$g->estaVigente())
+                                        <x-guardia::badge tone="red">Vencido ({{ $g->acceso_hasta->format('d/m/Y') }})</x-guardia::badge>
+                                    @else
+                                        <x-guardia::badge tone="gold">Hasta {{ $g->acceso_hasta->format('d/m/Y') }}</x-guardia::badge>
+                                    @endif
+                                </td>
+                                <td>
                                     <div class="flex gap-2">
-                                        <button type="button" @click="editItem = @js($payload); showCreate = false" class="table-action">
+                                        <button type="button" @click="editItem = @js($payload); showCreate = false; deleteItem = null" class="table-action">
                                             Editar
                                         </button>
-                                        <form method="POST" action="{{ route('guardia.usuarios.destroy', $g->id) }}" onsubmit="return confirm('¿Eliminar al guardia {{ addslashes($g->name) }}?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="table-action !text-red-600 hover:!bg-red-50 hover:!border-red-400">
-                                                Eliminar
-                                            </button>
-                                        </form>
+                                        <button type="button" @click="deleteItem = @js($payload); showCreate = false; editItem = null" class="table-action !text-red-600 hover:!bg-red-50 hover:!border-red-400">
+                                            Eliminar
+                                        </button>
                                     </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="py-12 text-center text-sm text-[#6c6c75]">
+                                <td colspan="6" class="py-12 text-center text-sm text-[#6c6c75]">
                                     No hay usuarios de Guardia registrados.
                                 </td>
                             </tr>
@@ -259,5 +301,50 @@
                 </table>
             </div>
         </x-guardia::card>
+
+        <!-- Modal Eliminar Guardia con Contrato y Motivo -->
+        <div x-show="deleteItem !== null" x-cloak class="fixed inset-0 z-[75] grid place-items-center overflow-y-auto bg-black/60 p-4">
+            <div class="guardia-modal-surface w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl" @click.outside="deleteItem = null" x-if="deleteItem">
+                <div class="flex items-center justify-between bg-[#19191e] px-5 py-4 text-white">
+                    <div>
+                        <p class="text-[10px] uppercase tracking-[.18em] text-[#fcc803]">Baja de personal</p>
+                        <h2 class="mt-0.5 text-base font-bold">Finalizar contrato y eliminar guardia</h2>
+                    </div>
+                    <button type="button" @click="deleteItem = null" class="text-white/60 hover:text-white">✕</button>
+                </div>
+
+                <form method="POST" :action="deleteItem.destroy_url" enctype="multipart/form-data" class="space-y-4 p-5">
+                    @csrf
+                    @method('DELETE')
+
+                    <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        <p><strong>Usuario a eliminar:</strong> <span x-text="deleteItem.name"></span></p>
+                        <p class="mt-0.5">Se enviará automáticamente el documento y el motivo al correo: <strong x-text="deleteItem.email"></strong></p>
+                    </div>
+
+                    <div>
+                        <label>Motivo de eliminación / finalización *</label>
+                        <div class="mt-1.5">
+                            <textarea name="motivo" required rows="3" placeholder="Ej. Finalización de contrato temporal por cumplimiento de plazo..."></textarea>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label>Documento de contrato finalizado (PDF, Word o Imagen) *</label>
+                        <div class="mt-1.5">
+                            <input type="file" name="documento_contrato" required accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
+                        </div>
+                        <p class="mt-1 text-[11px] text-[#8c8c94]">Máximo 5 MB. Este archivo se adjuntará al correo enviado al guardia.</p>
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" @click="deleteItem = null" class="btn-secondary">Cancelar</button>
+                        <button type="submit" class="btn-primary !bg-red-600 hover:!bg-red-700">
+                            Eliminar y enviar correo
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 </x-guardia::layout>
