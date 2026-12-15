@@ -29,8 +29,9 @@
             </x-slot:action>
         </x-guardia::page-title>
 
-        <!-- Formulario Nuevo / Editar -->
-        <x-guardia::card x-show="showForm" x-cloak class="mb-5 p-5 sm:p-6">
+        @if($puedeEditarVehiculos)
+            <!-- Formulario Nuevo / Editar -->
+            <x-guardia::card x-show="showForm" x-cloak class="mb-5 p-5 sm:p-6">
             <div class="mb-5 flex items-center justify-between">
                 <div class="flex items-center gap-3">
                     <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#19191e] text-xs font-bold text-[#fcc803]" x-text="editingId ? 'E' : 'N'"></span>
@@ -139,6 +140,7 @@
                 </div>
             </form>
         </x-guardia::card>
+        @endif
 
         <!-- Listado maestro -->
         <x-guardia::card class="overflow-hidden">
