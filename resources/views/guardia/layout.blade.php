@@ -28,7 +28,6 @@
     $enHorarioGuardia = (bool) ($estadoHorario['en_horario'] ?? true);
 
     $perfilTurnoTexto = match (true) {
-        $user && $user->isSecretaria() => 'Secretaría COE',
         $user && $user->isGuardiaSalonero() => 'Turno Salonero · 08:30 – 17:30',
         $user && $user->rol === 'GUARDIA' => ($turnoAsignadoUsuario ? "{$turnoAsignadoUsuario->nombre} · {$turnoAsignadoUsuario->horario}" : 'Sin turno asignado'),
         $user && $user->isSupervisorGuardia() => 'Supervisor de Guardia',
@@ -39,9 +38,7 @@
 
     $navItems = [];
 
-    if ($user && $user->isSecretaria()) {
-        $navItems[] = ['route' => 'guardia.eventos.index', 'match' => 'guardia.eventos*', 'label' => 'Cronograma de eventos', 'icon' => 'calendar'];
-    } elseif ($user && $user->isGuardiaSalonero()) {
+    if ($user && $user->isGuardiaSalonero()) {
         $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
         $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
     } else {
@@ -67,15 +64,6 @@
         $navItems[] = ['route' => 'guardia.gestion', 'match' => 'guardia.gestion*', 'label' => 'Gestión de vehículos', 'icon' => 'car'];
         $navItems[] = ['route' => 'guardia.novedades', 'match' => 'guardia.novedades*', 'label' => 'Novedades', 'icon' => 'bell'];
         $navItems[] = ['route' => 'guardia.turnos', 'match' => 'guardia.turnos*', 'label' => 'Turnos e informes', 'icon' => 'users'];
-
-        if ($user && ($user->puedeGestionarGuardia() || $user->isSecretaria())) {
-            $navItems[] = [
-                'route' => 'guardia.eventos.index',
-                'match' => 'guardia.eventos*',
-                'label' => 'Eventos COE',
-                'icon' => 'calendar',
-            ];
-        }
 
         if ($user && $user->puedeGestionarGuardia()) {
             $navItems[] = [
@@ -548,11 +536,7 @@
         :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'"
     >
         <div class="flex h-[82px] items-center gap-3 border-b border-white/10 px-5">
-            <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#e30262]">
-                <svg class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-            </div>
+            <img src="{{ asset('images/logo-coe.jpg') }}" alt="Logo COE" class="h-11 w-11 shrink-0 rounded-xl object-cover shadow-lg border border-[#e30262]/70">
             <div>
                 <p class="text-[10px] font-semibold uppercase tracking-[.2em] text-[#fcc803]">
                     Círculo de Oficiales
@@ -766,7 +750,7 @@
                 </div>
             @endif
 
-            @if(! $enHorarioGuardia && $estadoHorario['mensaje'] && !($user && $user->isSecretaria()))
+            @if(! $enHorarioGuardia && $estadoHorario['mensaje'])
                 <div class="mb-5 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm font-medium text-amber-900">
                     <svg class="mt-0.5 h-5 w-5 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />

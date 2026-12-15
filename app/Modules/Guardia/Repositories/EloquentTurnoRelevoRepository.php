@@ -6,6 +6,7 @@ use App\Models\GuardiaInformeTurno;
 use App\Models\GuardiaRelevo;
 use App\Models\GuardiaTurno;
 use App\Modules\Guardia\Contracts\TurnoRelevoRepositoryInterface;
+use App\Modules\Seguridad\Services\UsuarioService;
 use App\Shared\Repositories\BaseEloquentRepository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -19,6 +20,8 @@ class EloquentTurnoRelevoRepository extends BaseEloquentRepository implements Tu
 
     public function listarTurnos(): Collection
     {
+        UsuarioService::asegurarTurnosBase();
+
         return GuardiaTurno::with('usuario')->orderBy('orden')->get()->each(function (GuardiaTurno $turno) {
             if ($turno->usuario && $turno->guardia_asignado !== $turno->usuario->name) {
                 $turno->guardia_asignado = $turno->usuario->name;
@@ -29,6 +32,8 @@ class EloquentTurnoRelevoRepository extends BaseEloquentRepository implements Tu
 
     public function actualizarGuardiaTurno(string $codigo, string $guardiaNombre, ?int $userId = null): GuardiaTurno
     {
+        UsuarioService::asegurarTurnosBase();
+
         $turno = GuardiaTurno::where('codigo', $codigo)->firstOrFail();
         $turno->update([
             'guardia_asignado' => $guardiaNombre,

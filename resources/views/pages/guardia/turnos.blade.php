@@ -555,20 +555,29 @@
                     </div>
                 </x-guardia::card>
 
-                <!-- 5. EVENTOS PROGRAMADOS (autollenado desde Secretaría, editable) -->
+                <!-- 5. EVENTOS PROGRAMADOS (completamente editable manualmente) -->
                 <x-guardia::card class="p-4 sm:p-6">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="text-sm font-bold text-[#26262b]">5. EVENTOS PROGRAMADOS</h3>
-                        <span class="rounded-full px-2.5 py-0.5 text-[11px] font-semibold" :class="relevo.cronograma_desde_secretaria ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'" x-text="relevo.cronograma_desde_secretaria ? '✓ Cargado de Secretaría COE hoy (editable)' : 'Plantilla base (editable manualmente)'"></span>
+                        <div>
+                            <h3 class="text-sm font-bold text-[#26262b]">5. EVENTOS PROGRAMADOS</h3>
+                            <p class="text-[11px] text-[#6c6c75]">Edita el estado de cada salón/área o añade nuevos puntos manualmente.</p>
+                        </div>
+                        <button type="button" @click="relevo.eventos_salones.push({ nombre: '', estado: 'sin novedad' })" class="text-xs font-bold text-[#e30262] hover:underline">
+                            + Añadir salón
+                        </button>
                     </div>
 
                     <div class="mt-4 grid gap-3 sm:grid-cols-2">
                         <template x-for="(salon, sIdx) in relevo.eventos_salones" :key="sIdx">
-                            <div class="rounded-xl border border-[#ece9ea] bg-[#faf8f8] p-3 guardia-card">
-                                <input type="hidden" :name="`eventos_salones[${sIdx}][nombre]`" :value="salon.nombre">
-                                <label class="text-xs font-bold" x-text="salon.nombre"></label>
-                                <div class="mt-1">
-                                    <input type="text" :name="`eventos_salones[${sIdx}][estado]`" x-model="salon.estado" placeholder="sin novedad / con actividad">
+                            <div class="rounded-xl border border-[#ece9ea] bg-[#faf8f8] p-3 space-y-2 guardia-card">
+                                <div class="flex items-center justify-between gap-2">
+                                    <input type="text" :name="`eventos_salones[${sIdx}][nombre]`" x-model="salon.nombre" placeholder="Nombre del salón" class="text-xs font-bold">
+                                    <button type="button" x-show="relevo.eventos_salones.length > 1" @click="relevo.eventos_salones.splice(sIdx, 1)" class="text-[11px] font-semibold text-red-600 hover:underline shrink-0">Quitar</button>
+                                </div>
+                                <div class="flex items-center gap-1.5">
+                                    <input type="text" :name="`eventos_salones[${sIdx}][estado]`" x-model="salon.estado" placeholder="sin novedad / con actividad" class="flex-1">
+                                    <button type="button" @click="salon.estado = 'sin novedad'" class="rounded border border-[#dedbdd] bg-white px-2 py-1 text-[10px] font-semibold text-[#6c6c75]">Sin nov.</button>
+                                    <button type="button" @click="salon.estado = 'con actividad'" class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">Actividad</button>
                                 </div>
                             </div>
                         </template>
@@ -790,11 +799,11 @@
                                 <div>
                                     <p class="text-[10px] font-bold uppercase tracking-wider text-[#e30262]">Cobertura por retraso de relevo</p>
                                     <h3 class="text-sm font-bold text-[#26262b]">Asignar prórroga de turno a un guardia</h3>
-                                    <p class="text-xs text-[#6c6c75]">Si el guardia entrante se retrasa, habilite tiempo extra al guardia saliente para que siga registrando vehículos y novedades normalmente.</p>
+                                    <p class="text-xs text-[#6c6c75]">Si el guardia entrante se retrasa o falta, puede extender al guardia saliente desde 15 minutos hasta todo el turno completo del siguiente guardia (8 h / 9 h).</p>
                                 </div>
                             </div>
 
-                            <form method="POST" action="{{ route('guardia.turnos.prorroga') }}" class="mt-4 grid gap-3 sm:grid-cols-[1fr_220px_auto]">
+                            <form method="POST" action="{{ route('guardia.turnos.prorroga') }}" class="mt-4 grid gap-3 sm:grid-cols-[1fr_270px_auto]">
                                 @csrf
                                 <select name="user_id" required>
                                     @foreach($guardiasUsuarios as $gu)
@@ -811,6 +820,9 @@
                                     <option value="120">+2 horas</option>
                                     <option value="180">+3 horas</option>
                                     <option value="240">+4 horas</option>
+                                    <option value="360">+6 horas</option>
+                                    <option value="480">+8 horas (Turno completo siguiente)</option>
+                                    <option value="540">+9 horas (Turno completo Salonero)</option>
                                     <option value="0">Quitar prórroga</option>
                                 </select>
                                 <button type="submit" class="btn-primary justify-center">Asignar tiempo extra</button>
@@ -823,7 +835,7 @@
                                         <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs">
                                             <span>
                                                 <strong class="text-emerald-900">{{ $gp->name }}</strong>
-                                                <span class="text-emerald-700">· habilitado hasta las <strong>{{ $gp->prorroga_relevo_hasta->format('H:i') }}</strong></span>
+                                                <span class="text-emerald-700">· habilitado hasta <strong>{{ $gp->prorroga_relevo_hasta->format('d/m H:i') }}</strong></span>
                                             </span>
                                             <form method="POST" action="{{ route('guardia.turnos.prorroga') }}">
                                                 @csrf
