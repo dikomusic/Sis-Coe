@@ -43,7 +43,15 @@ class Inscripcion extends Model
 
     public function detallePago()
     {
-        return $this->hasOne(ComprobanteDetalle::class, 'inscripcion_id');
+        return $this->hasOne(ComprobanteDetalle::class, 'inscripcion_id')
+            ->where('tipo_beneficio', '!=', 'REPOSICION_TARJETA');
+    }
+
+    public function reposiciones()
+    {
+        return $this->hasMany(ComprobanteDetalle::class, 'inscripcion_id')
+            ->where('tipo_beneficio', 'REPOSICION_TARJETA')
+            ->with('comprobante');
     }
 
     public function pago()

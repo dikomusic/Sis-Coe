@@ -62,11 +62,6 @@ class User extends Authenticatable
         return $this->rol === 'GUARDIA_SALONERO';
     }
 
-    public function isSecretaria(): bool
-    {
-        return $this->rol === 'SECRETARIA';
-    }
-
     public function estaVigente(?\Carbon\CarbonInterface $momento = null): bool
     {
         if (!in_array($this->rol, ['GUARDIA', 'GUARDIA_SALONERO'], true)) {
@@ -89,7 +84,17 @@ class User extends Authenticatable
 
     public function puedeRegistrarIngresosGuardia(): bool
     {
-        return in_array($this->rol, ['GUARDIA', 'ADMIN']);
+        return $this->rol === 'GUARDIA';
+    }
+
+    public function puedeRegistrarNovedadesGuardia(): bool
+    {
+        return in_array($this->rol, ['GUARDIA', 'GUARDIA_SALONERO'], true);
+    }
+
+    public function puedeGestionarVehiculosGuardia(): bool
+    {
+        return $this->rol === 'GUARDIA';
     }
 
     public function puedeGestionarGuardia(): bool
@@ -122,13 +127,13 @@ class User extends Authenticatable
         $ahora = $momento ? $momento->copy() : now();
         $minActual = ($ahora->hour * 60) + $ahora->minute;
         $prorrogaActiva = $this->tieneProrrogaActiva($ahora);
-        $prorrogaHastaTexto = $prorrogaActiva ? $this->prorroga_relevo_hasta->format('H:i') : null;
+        $prorrogaHastaTexto = $prorrogaActiva ? $this->prorroga_relevo_hasta->format('d/m H:i') : null;
 
         if ($this->isAdmin() || $this->isSupervisorGuardia()) {
             return [
                 'en_horario' => true,
                 'turno_nombre' => $this->isAdmin() ? 'Administrador' : 'Supervisor de Guardia',
-                'horario' => 'Acceso permanente',
+                'horario' => 'Solo lectura · Supervisión',
                 'prorroga_activa' => false,
                 'prorroga_hasta' => null,
                 'mensaje' => null,

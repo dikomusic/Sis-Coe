@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\GuardiaTurno;
 use App\Models\User;
 use App\Modules\Seguridad\Contracts\UsuarioRepositoryInterface;
+use App\Modules\Seguridad\Http\Requests\GuardarUsuarioRequest;
 use App\Modules\Seguridad\Services\UsuarioService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,21 +39,17 @@ class UsuarioController extends Controller
         return view('pages.usuarios.create', compact('rol', 'turnos'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(GuardarUsuarioRequest $request): RedirectResponse
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => 'required|email|unique:users,email',
-            'password' => 'required|min:6|confirmed',
-            'rol' => 'required|in:ADMIN,CAJERO,CAJAS,USUARIO,INVITADO,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA,SECRETARIA',
-            'turno_codigo' => 'nullable|in:MANANA,TARDE,NOCHE',
-        ]);
+        $validated = $request->validated();
+        $turnoCodigo = $validated['rol'] === 'GUARDIA' ? ($validated['turno_codigo'] ?? '') : null;
 
-        $turnoCodigo = $request->rol === 'GUARDIA' ? ($request->input('turno_codigo') ?: '') : null;
+        $this->usuarioService->registrarUsuario(
+            collect($validated)->only(['name', 'email', 'password', 'rol'])->all(),
+            $turnoCodigo
+        );
 
-        $this->usuarioService->registrarUsuario($request->only(['name', 'email', 'password', 'rol']), $turnoCodigo);
-
-        return redirect()->route('usuarios.index')->with('success', "Usuario {$request->name} creado exitosamente con rol {$request->rol}.");
+        return redirect()->route('usuarios.index')->with('success', "Usuario {$validated['name']} creado exitosamente con rol {$validated['rol']}.");
     }
 
     public function edit(int $id): View
@@ -70,7 +67,7 @@ class UsuarioController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($usuario->id)],
-            'rol' => 'required|in:ADMIN,CAJERO,CAJAS,USUARIO,INVITADO,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA,SECRETARIA',
+            'rol' => 'required|in:ADMIN,CAJERO,CAJAS,USUARIO,INVITADO,GUARDIA,GUARDIA_SALONERO,SUPERVISOR_GUARDIA',
             'password' => 'nullable|min:6|confirmed',
             'turno_codigo' => 'nullable|in:MANANA,TARDE,NOCHE',
         ]);
@@ -125,6 +122,8 @@ class UsuarioController extends Controller
         if (!Schema::hasTable('guardia_turnos')) {
             return collect();
         }
+
+        UsuarioService::asegurarTurnosBase();
 
         return GuardiaTurno::orderBy('orden')->get();
     }

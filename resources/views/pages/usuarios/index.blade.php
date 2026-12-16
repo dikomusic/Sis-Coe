@@ -7,17 +7,19 @@
         'SUPERVISOR_GUARDIA' => 'bg-violet-100 text-violet-800 border-violet-200',
         'GUARDIA' => 'bg-amber-100 text-amber-800 border-amber-200',
         'GUARDIA_SALONERO' => 'bg-pink-100 text-pink-800 border-pink-200',
-        'SECRETARIA' => 'bg-cyan-100 text-cyan-800 border-cyan-200',
         'CAJERO' => 'bg-emerald-100 text-emerald-700 border-emerald-200',
         'CAJAS' => 'bg-emerald-100 text-emerald-700 border-emerald-200',
         'USUARIO' => 'bg-blue-100 text-blue-700 border-blue-200',
         'INVITADO' => 'bg-slate-100 text-slate-700 border-slate-200',
     ];
-    $turnosDefinidos = $turnos->isNotEmpty() ? $turnos : collect([
-        (object) ['codigo' => 'MANANA', 'nombre' => 'Turno mañana', 'horario' => '07:00 – 15:00'],
-        (object) ['codigo' => 'TARDE', 'nombre' => 'Turno tarde', 'horario' => '15:00 – 23:00'],
-        (object) ['codigo' => 'NOCHE', 'nombre' => 'Turno noche', 'horario' => '23:00 – 07:00'],
-    ]);
+    $turnosMap = $turnos->keyBy('codigo');
+    $turnosDefinidos = collect(\App\Modules\Seguridad\Services\UsuarioService::TURNOS_BASE)->map(function ($def, $codigo) use ($turnosMap) {
+        return $turnosMap->get($codigo) ?? (object) [
+            'codigo' => $codigo,
+            'nombre' => $def['nombre'],
+            'horario' => $def['horario'],
+        ];
+    })->values();
 @endphp
 
 <div class="space-y-6">
@@ -51,7 +53,6 @@
             <option value="TODOS" @selected($rolFiltro === 'TODOS')>Todos los roles</option>
             <option value="GUARDIA" @selected($rolFiltro === 'GUARDIA')>GUARDIA</option>
             <option value="GUARDIA_SALONERO" @selected($rolFiltro === 'GUARDIA_SALONERO')>GUARDIA_SALONERO</option>
-            <option value="SECRETARIA" @selected($rolFiltro === 'SECRETARIA')>SECRETARIA</option>
             <option value="SUPERVISOR_GUARDIA" @selected($rolFiltro === 'SUPERVISOR_GUARDIA')>SUPERVISOR_GUARDIA</option>
             <option value="ADMIN" @selected($rolFiltro === 'ADMIN')>ADMIN</option>
             <option value="CAJERO" @selected($rolFiltro === 'CAJERO')>CAJERO</option>

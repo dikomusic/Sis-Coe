@@ -1,5 +1,6 @@
 @php
     $enHorario = auth()->user()?->enHorarioGuardia() ?? true;
+    $puedeRegistrarNovedades = (auth()->user()?->puedeRegistrarNovedadesGuardia() ?? false) && $enHorario;
     $esSupervisor = auth()->user()?->puedeGestionarGuardia() ?? false;
     $tiposNovedad = \App\Modules\Guardia\Support\GuardiaCatalogos::TIPOS_NOVEDAD;
 @endphp
@@ -18,19 +19,21 @@
                             Vaciar novedades
                         </button>
                     @endif
-                    @if($enHorario)
+                    @if($puedeRegistrarNovedades)
                         <button type="button" @click="showForm = !showForm" class="btn-primary">
                             <svg class="h-[17px] w-[17px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                             </svg>
                             Nueva novedad
                         </button>
+                    @elseif($esSupervisor)
+                        <span class="rounded-lg border border-[#dedbdd] bg-[#faf8f8] px-3 py-2 text-xs font-semibold text-[#6c6c75]">Solo lectura</span>
                     @endif
                 </div>
             </x-slot:action>
         </x-guardia::page-title>
 
-        @if($enHorario)
+        @if($puedeRegistrarNovedades)
             <!-- Formulario Nueva Novedad -->
             <x-guardia::card x-show="showForm" x-cloak class="mb-5 p-5 sm:p-6">
                 <form method="POST" action="{{ route('guardia.novedades.store') }}" enctype="multipart/form-data">

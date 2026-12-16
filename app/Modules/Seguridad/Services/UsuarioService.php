@@ -17,6 +17,26 @@ class UsuarioService
         'NOCHE' => ['nombre' => 'Turno noche', 'horario' => '23:00 – 07:00', 'orden' => 3],
     ];
 
+    public static function asegurarTurnosBase(): void
+    {
+        if (!Schema::hasTable('guardia_turnos')) {
+            return;
+        }
+
+        foreach (self::TURNOS_BASE as $codigo => $def) {
+            GuardiaTurno::firstOrCreate(
+                ['codigo' => $codigo],
+                [
+                    'nombre' => $def['nombre'],
+                    'horario' => $def['horario'],
+                    'orden' => $def['orden'],
+                    'guardia_asignado' => 'Por asignar',
+                    'user_id' => null,
+                ]
+            );
+        }
+    }
+
     public function __construct(
         protected UsuarioRepositoryInterface $usuarioRepo
     ) {}

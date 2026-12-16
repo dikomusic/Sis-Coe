@@ -11,7 +11,7 @@ readonly class FiltroHistorialDTO
         public string $buscar = '',
         public ?string $fechaDesde = null,
         public ?string $fechaHasta = null,
-        public string $metodoPago = '',
+        public string $tipoComprobante = '',
         public string $estado = '',
         public ?int $disciplinaId = null,
     ) {}
@@ -23,19 +23,22 @@ readonly class FiltroHistorialDTO
             $vista = 'comprobantes';
         }
 
-        $metodo = strtoupper(trim((string) $request->get('metodo_pago', '')));
-        if (!in_array($metodo, ['', 'EFECTIVO', 'QR', 'EXONERADO'], true)) {
-            $metodo = '';
+        $tipoComp = strtoupper(trim((string) $request->get('tipo_comprobante', '')));
+        if (!in_array($tipoComp, ['', 'FACTURA_EXTERNA', 'RECIBO_INTERNO', 'EXONERADO'], true)) {
+            $tipoComp = '';
         }
 
         $estado = strtoupper(trim((string) $request->get('estado', '')));
-        $estadosValidos = ['', 'EMITIDO', 'ANULADO', 'ACTIVA', 'FINALIZADA', 'ANULADA', 'REPROGRAMADA'];
+        $estadosValidos = ['', 'EMITIDO', 'ANULADO', 'ACTIVA', 'VENCIDA', 'FINALIZADA', 'ANULADA', 'REPROGRAMADA'];
         if (!in_array($estado, $estadosValidos, true)) {
             $estado = '';
         }
 
         $fechaDesde = trim((string) $request->get('fecha_desde', '')) ?: null;
         $fechaHasta = trim((string) $request->get('fecha_hasta', '')) ?: null;
+        if ($fechaDesde !== null && $fechaHasta !== null && $fechaDesde > $fechaHasta) {
+            [$fechaDesde, $fechaHasta] = [$fechaHasta, $fechaDesde];
+        }
         $disciplinaId = $request->filled('disciplina_id') ? (int) $request->get('disciplina_id') : null;
 
         return new self(
@@ -43,7 +46,7 @@ readonly class FiltroHistorialDTO
             buscar: trim((string) $request->get('buscar', '')),
             fechaDesde: $fechaDesde,
             fechaHasta: $fechaHasta,
-            metodoPago: $metodo,
+            tipoComprobante: $tipoComp,
             estado: $estado,
             disciplinaId: $disciplinaId,
         );
@@ -54,7 +57,7 @@ readonly class FiltroHistorialDTO
         return $this->buscar !== ''
             || $this->fechaDesde !== null
             || $this->fechaHasta !== null
-            || $this->metodoPago !== ''
+            || $this->tipoComprobante !== ''
             || $this->estado !== ''
             || $this->disciplinaId !== null;
     }

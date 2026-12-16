@@ -1,10 +1,14 @@
 <x-guardia::layout title="Usuarios de Guardia">
     @php
-        $turnosDefinidos = $turnos->isNotEmpty() ? $turnos : collect([
-            (object) ['codigo' => 'MANANA', 'nombre' => 'Turno mañana', 'horario' => '07:00 – 15:00'],
-            (object) ['codigo' => 'TARDE', 'nombre' => 'Turno tarde', 'horario' => '15:00 – 23:00'],
-            (object) ['codigo' => 'NOCHE', 'nombre' => 'Turno noche', 'horario' => '23:00 – 07:00'],
-        ]);
+        $turnosMap = $turnos->keyBy('codigo');
+        $turnosDefinidos = collect(\App\Modules\Seguridad\Services\UsuarioService::TURNOS_BASE)->map(function ($def, $codigo) use ($turnosMap) {
+            return $turnosMap->get($codigo) ?? (object) [
+                'codigo' => $codigo,
+                'nombre' => $def['nombre'],
+                'horario' => $def['horario'],
+                'guardia_asignado' => 'Por asignar',
+            ];
+        })->values();
     @endphp
 
     <div x-data="{ showCreate: false, createRol: 'GUARDIA', createLapso: 'sin_limite', editItem: null, deleteItem: null }">

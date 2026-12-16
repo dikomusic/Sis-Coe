@@ -6,7 +6,6 @@ use App\Shared\Repositories\BaseEloquentRepository;
 use App\Models\ComprobanteDetalle;
 use App\Models\ComprobantePago;
 use App\Models\Inscripcion;
-use App\Models\PagoFactura;
 use App\Modules\Cajas\Contracts\InscripcionRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -25,9 +24,9 @@ class EloquentInscripcionRepository extends BaseEloquentRepository implements In
         return Inscripcion::create($datosInscripcion);
     }
 
-    public function createPago(array $datosPago): PagoFactura
+    public function createPago(array $datosPago): ComprobanteDetalle
     {
-        return PagoFactura::create($datosPago);
+        return ComprobanteDetalle::create($datosPago);
     }
 
     public function findByIdWithRelations(int $id): ?Inscripcion
@@ -92,10 +91,10 @@ class EloquentInscripcionRepository extends BaseEloquentRepository implements In
     public function getMetricasHoy(string $fecha): array
     {
         return [
-            'total_inscritos' => Inscripcion::whereDate('created_at', $fecha)->count(),
-            'total_recaudado' => (float) ComprobanteDetalle::whereDate('created_at', $fecha)->sum('importe_final'),
+            'total_inscritos'      => Inscripcion::whereDate('created_at', $fecha)->where('estado', '!=', 'ANULADA')->count(),
+            'total_recaudado'      => (float) ComprobantePago::whereDate('fecha_pago', $fecha)->where('estado', 'EMITIDO')->sum('total_cobrado'),
             'reprogramaciones_mes' => DB::table('reprogramaciones')->whereMonth('created_at', date('m'))->count(),
-            'cursos_activos' => DB::table('horarios_cursos')->where('activo', true)->count()
+            'cursos_activos'       => DB::table('horarios_cursos')->where('activo', true)->count(),
         ];
     }
 

@@ -17,6 +17,8 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             GuardiaUsersSeeder::class,
+            SupervisorGuardiaSeeder::class,
+            GuardiaSaloneroSeeder::class,
             GuardiaInicialSeeder::class,
         ]);
     }

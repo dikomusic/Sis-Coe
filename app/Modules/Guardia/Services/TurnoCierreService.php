@@ -2,7 +2,6 @@
 
 namespace App\Modules\Guardia\Services;
 
-use App\Models\GuardiaCronogramaEvento;
 use App\Models\GuardiaInformeTurno;
 use App\Models\GuardiaMovimiento;
 use App\Models\GuardiaNovedad;
@@ -267,9 +266,6 @@ class TurnoCierreService
             return $etiqueta . $lugar;
         })->values()->all();
 
-        $cronogramaHoy = GuardiaCronogramaEvento::whereDate('fecha', now()->toDateString())->first();
-        $plantilla = GuardiaCronogramaEvento::plantillaPorDefecto();
-
         $codigoTurnoUsuario = $user?->fresh(['guardiaTurno'])?->guardiaTurno?->codigo ?? $actualInfo['codigo'];
         $horaFinTurno = $user?->isGuardiaSalonero()
             ? '17:30'
@@ -315,9 +311,19 @@ class TurnoCierreService
                 ['nombre' => 'Gimnasio', 'activa' => true],
                 ['nombre' => 'Fronton', 'activa' => false],
             ],
-            'cronograma_desde_secretaria' => $cronogramaHoy !== null,
-            'eventos_salones' => ($cronogramaHoy && !empty($cronogramaHoy->salones)) ? $cronogramaHoy->salones : $plantilla['salones'],
-            'eventos_otras_areas' => ($cronogramaHoy && !empty($cronogramaHoy->otras_areas)) ? $cronogramaHoy->otras_areas : $plantilla['otras_areas'],
+            'eventos_salones' => [
+                ['nombre' => 'Salón Dorado', 'estado' => 'sin novedad'],
+                ['nombre' => 'salón ingavi', 'estado' => 'Sin novedad'],
+                ['nombre' => 'Salón Plateado', 'estado' => 'Sin novedad'],
+                ['nombre' => 'Jardín Parrillero', 'estado' => 'Sin novedad'],
+                ['nombre' => '*Parrillero Infantil', 'estado' => 'sin novedad'],
+                ['nombre' => 'Reposo del Guerrero', 'estado' => 'sin novedad'],
+                ['nombre' => 'Salón Alto de la Alianza', 'estado' => 'sin novedad'],
+            ],
+            'eventos_otras_areas' => [
+                ['nombre' => 'Karaoke', 'estado' => 'cerrado'],
+                ['nombre' => 'Snack', 'estado' => 'cerrado'],
+            ],
             'consignas_texto' => 'De 19:00 a 07:00 se deberá utilizar el retén metálico y habilitar únicamente el carril con brazo mecánico para el ingreso y salida vehicular.',
         ];
     }

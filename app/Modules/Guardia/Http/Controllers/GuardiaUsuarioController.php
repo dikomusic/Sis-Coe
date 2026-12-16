@@ -36,6 +36,8 @@ class GuardiaUsuarioController extends Controller
             });
         }
 
+        UsuarioService::asegurarTurnosBase();
+
         $guardias = $query->orderBy('name')->get();
         $turnos = GuardiaTurno::orderBy('orden')->get();
 
@@ -139,7 +141,7 @@ class GuardiaUsuarioController extends Controller
 
         $nombre = $guardia->name;
         $correo = $guardia->email;
-        $correoEnviado = true;
+        $mailerActual = (string) config('mail.default', 'log');
 
         try {
             Mail::to($correo)->send(new GuardiaContratoFinalizadoMail(
@@ -151,15 +153,16 @@ class GuardiaUsuarioController extends Controller
                 mimeArchivo: $mime,
             ));
         } catch (\Throwable $e) {
-            $correoEnviado = false;
-            Log::warning("No se pudo enviar correo de baja de guardia a {$correo}: " . $e->getMessage());
+            Log::error("Error SMTP al enviar contrato finalizado a {$correo}: " . $e->getMessage());
+
+            return back()->with('guardia_error', "No se pudo enviar el correo real a {$correo}: {$e->getMessage()}. Revisa la configuración MAIL_MAILER/SMTP en .env; el usuario no fue eliminado.");
         }
 
         $this->usuarioService->eliminarUsuario($guardia->id);
 
-        $msg = $correoEnviado
-            ? "Guardia {$nombre} eliminado y notificación con contrato enviada a {$correo}"
-            : "Guardia {$nombre} eliminado. Advertencia: no se pudo enviar el correo SMTP a {$correo} (revisa configuración MAIL).";
+        $msg = in_array($mailerActual, ['log', 'array'], true)
+            ? "Guardia {$nombre} eliminado. Correo generado en log local (MAIL_MAILER={$mailerActual}); configura SMTP en .env para entrega al buzón real."
+            : "Guardia {$nombre} eliminado y contrato enviado por correo real a {$correo}";
 
         return redirect()
             ->route('guardia.usuarios.index')

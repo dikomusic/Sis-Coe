@@ -290,7 +290,7 @@ class TurnoController extends Controller
     {
         $data = $request->validate([
             'user_id' => 'required|integer|exists:users,id',
-            'minutos' => 'required|integer|in:0,15,30,45,60,120,180,240',
+            'minutos' => 'required|integer|in:0,15,30,45,60,120,180,240,360,480,540',
         ]);
 
         $guardia = User::whereIn('rol', ['GUARDIA', 'GUARDIA_SALONERO'])->findOrFail($data['user_id']);
@@ -307,8 +307,10 @@ class TurnoController extends Controller
         $hasta = now()->addMinutes($minutos);
         $guardia->update(['prorroga_relevo_hasta' => $hasta]);
 
+        $etiquetaTiempo = $minutos >= 60 ? ($minutos / 60) . ' h' : "{$minutos} min";
+
         return redirect()
             ->route('guardia.turnos')
-            ->with('guardia_toast', "Prórroga de relevo asignada a {$guardia->name} por {$minutos} min (habilitado hasta las {$hasta->format('H:i')})");
+            ->with('guardia_toast', "Prórroga de relevo asignada a {$guardia->name} por {$etiquetaTiempo} (habilitado hasta {$hasta->format('d/m H:i')})");
     }
 }
