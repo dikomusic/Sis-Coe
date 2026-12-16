@@ -61,12 +61,12 @@
     ></div>
 
     <!-- Organismo: Sidebar ERP -->
-    @include('organisms.erp-sidebar')
+    @include('organisms.layout.erp-sidebar')
 
     <!-- Main Content Area (Multipantalla: pl-0 en móvil/tablet, lg:pl-64 en desktop) -->
     <div class="flex-1 flex flex-col pl-0 lg:pl-64 min-h-screen w-full min-w-0 transition-all duration-200">
         <!-- Organismo: Topbar ERP -->
-        @include('organisms.erp-topbar', ['title' => $title ?? 'SISCOE ERP'])
+        @include('organisms.layout.erp-topbar', ['title' => $title ?? 'SISCOE ERP'])
 
         <!-- Alertas Flash -->
         <div class="px-6 pt-4">

@@ -29,10 +29,11 @@ class Persona extends Model
             foreach (['nombres', 'paterno', 'materno', 'ci', 'complemento', 'direccion'] as $campo) {
                 if (isset($persona->{$campo}) && is_string($persona->{$campo})) {
                     $limpio = trim($persona->{$campo});
-                    if ($campo === 'ci' && in_array(mb_strtoupper($limpio, 'UTF-8'), ['', 'SN', 'S/N', 'S/CI', 'SIN CI', '-', '0', 'N/A'], true)) {
+                    $ciUpper = mb_strtoupper($limpio, 'UTF-8');
+                    if ($campo === 'ci' && (in_array($ciUpper, ['', 'SN', 'S/N', 'S/CI', 'SIN CI', '-', '0', 'N/A'], true) || str_starts_with($ciUpper, 'INST-'))) {
                         $persona->{$campo} = null;
                     } else {
-                        $persona->{$campo} = $limpio !== '' ? mb_strtoupper($limpio, 'UTF-8') : null;
+                        $persona->{$campo} = $limpio !== '' ? $ciUpper : null;
                     }
                 }
             }
@@ -50,7 +51,8 @@ class Persona extends Model
 
     public function getCiCompletoAttribute(): string
     {
-        if (empty($this->ci)) {
+        $ciLimpio = is_string($this->ci) ? strtoupper(trim($this->ci)) : '';
+        if ($ciLimpio === '' || str_starts_with($ciLimpio, 'INST-')) {
             return 'S/CI';
         }
         return $this->ci . ($this->complemento ? '-' . $this->complemento : '');
