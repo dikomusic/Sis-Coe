@@ -18,16 +18,10 @@ class CrearInscripcionDTO
         public float $importeFinal = 0,
         public ?int $cajeroId = null,
         public ?string $fechaFin = null,
-        public string $metodoPago = 'EFECTIVO'
     ) {}
 
     public static function fromRequest(array $data, ?int $cajeroId = null): self
     {
-        $metodo = strtoupper(trim((string) ($data['metodo_pago'] ?? 'EFECTIVO')));
-        if (!in_array($metodo, ['EFECTIVO', 'QR', 'EXONERADO'], true)) {
-            $metodo = 'EFECTIVO';
-        }
-
         return new self(
             personaId: (int) $data['persona_id'],
             horarioCursoId: (int) $data['horario_curso_id'],
@@ -42,7 +36,6 @@ class CrearInscripcionDTO
             importeFinal: (float) $data['importe_final'],
             cajeroId: $cajeroId,
             fechaFin: !empty($data['fecha_fin']) ? $data['fecha_fin'] : null,
-            metodoPago: $metodo
         );
     }
 }

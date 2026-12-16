@@ -8,7 +8,14 @@ class AnularComprobanteRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return (bool) ($this->user()?->isAdmin() || $this->user()?->isCajero());
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->motivo_anulacion)) {
+            $this->merge(['motivo_anulacion' => trim($this->motivo_anulacion)]);
+        }
     }
 
     public function rules(): array

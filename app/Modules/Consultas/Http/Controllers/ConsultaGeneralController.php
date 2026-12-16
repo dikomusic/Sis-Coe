@@ -4,6 +4,7 @@ namespace App\Modules\Consultas\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Consultas\Contracts\BusquedaGeneralRepositoryInterface;
+use App\Modules\Consultas\Http\Requests\BuscarConsultaRequest;
 use App\Modules\Consultas\Services\BusquedaGeneralService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -20,13 +21,9 @@ class ConsultaGeneralController extends Controller
         return view('pages.consultas.index');
     }
 
-    public function buscar(Request $request): View
+    public function buscar(BuscarConsultaRequest $request): View
     {
-        $request->validate([
-            'codigo' => 'required'
-        ]);
-
-        $res = $this->busquedaService->verificarCredencial($request->codigo);
+        $res = $this->busquedaService->verificarCredencial($request->validated()['codigo']);
 
         return view('pages.consultas.resultado', [
             'credencial'   => $res['credencial'],

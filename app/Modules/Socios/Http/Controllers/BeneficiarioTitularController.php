@@ -5,9 +5,9 @@ namespace App\Modules\Socios\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Socios\Contracts\BeneficiarioRepositoryInterface;
 use App\Modules\Socios\Contracts\SocioRepositoryInterface;
+use App\Modules\Socios\Http\Requests\ActualizarBeneficiarioRequest;
+use App\Modules\Socios\Http\Requests\GuardarBeneficiarioRequest;
 use App\Modules\Socios\Services\BeneficiarioService;
-use App\Models\BeneficiarioTitular;
-use Illuminate\Http\Request;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
 
@@ -38,15 +38,8 @@ class BeneficiarioTitularController extends Controller
         return view('pages.beneficiarios.create', compact('titular'));
     }
 
-    public function store(Request $request, $id_titular = null): RedirectResponse
+    public function store(GuardarBeneficiarioRequest $request, $id_titular = null): RedirectResponse
     {
-        $request->validate([
-            'nombres'    => 'required|string|max:255',
-            'paterno'    => 'required|string|max:255',
-            'parentesco' => 'required|string',
-            'foto'       => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-        ]);
-
         $datos = $request->all();
         if ($id_titular) {
             $datos['id_titular'] = $id_titular;
@@ -71,15 +64,9 @@ class BeneficiarioTitularController extends Controller
         return view('pages.beneficiarios.edit', compact('beneficiario', 'titular'));
     }
 
-    public function update(Request $request, $id_titular, $id = null): RedirectResponse
+    public function update(ActualizarBeneficiarioRequest $request, $id_titular, $id = null): RedirectResponse
     {
         $beneficiarioId = $id ?: $id_titular;
-
-        $request->validate([
-            'nombres' => 'required|string|max:255',
-            'paterno' => 'required|string|max:255',
-            'foto'    => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-        ]);
 
         $this->beneficiarioService->actualizarBeneficiario(
             (int)$beneficiarioId,

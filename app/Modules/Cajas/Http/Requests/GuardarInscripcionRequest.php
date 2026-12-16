@@ -20,7 +20,6 @@ class GuardarInscripcionRequest extends FormRequest
             'fecha_inicio' => 'required|date',
             'fecha_fin' => 'nullable|date|after_or_equal:fecha_inicio',
             'numero_factura' => 'required|string|max:50',
-            'metodo_pago' => 'nullable|in:EFECTIVO,QR,EXONERADO',
             'importe_base' => 'required|numeric|min:0',
             'descuento_porcentaje' => 'nullable|numeric|min:0|max:100',
             'motivo_descuento' => 'nullable|string|max:255',

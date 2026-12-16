@@ -6,7 +6,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div>
             <h2 class="text-lg font-black text-slate-900 dark:text-white tracking-tight">Historial de Cobros y Facturación</h2>
-            <p class="text-[11px] text-slate-500">Consulta de comprobantes (1:N), reimpresión de tarjetas, correcciones y anulaciones auditadas.</p>
+            <p class="text-[11px] text-slate-500">Consulta de comprobantes (1:N), reimpresión de tarjetas 8×12.7 cm, correcciones y anulaciones auditadas.</p>
         </div>
 
         <a href="{{ route('cajas.ventanilla') }}" 
@@ -15,101 +15,24 @@
         </a>
     </div>
 
-    <!-- Mensajes Flash / Validación -->
-    @if(session('success'))
-        <div class="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-200">
-            {{ session('success') }}
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-800 dark:text-rose-200">
-            {{ session('error') }}
-        </div>
-    @endif
-    @if(isset($errors) && $errors->any())
-        <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-800 dark:text-rose-200">
-            {{ $errors->first() }}
-        </div>
-    @endif
-
     <!-- Molécula: Resumen Financiero de Cuadre (excluye anulados) -->
-    @include('molecules.historial-summary-strip')
+    @include('molecules.cajas.historial-summary-strip')
 
     <!-- Molécula: Barra de Pestañas (2 vistas) y Filtros Rápidos -->
-    @include('molecules.historial-filter-bar')
+    @include('molecules.cajas.historial-filter-bar')
 
-    <!-- Organismo: Tabla según la vista seleccionada -->
+    <!-- Organismo Multipantalla: Tabla Desktop + Tarjetas Móvil según la vista seleccionada -->
     @if($filtro->vista === 'comprobantes')
-        @include('organisms.historial-comprobantes-table')
+        @include('organisms.cajas.historial-comprobantes-table')
     @else
-        @include('organisms.historial-inscripciones-table')
+        @include('organisms.cajas.historial-inscripciones-table')
     @endif
 
     <!-- Organismo: Modales de Corrección y Anulación -->
-    @include('organisms.historial-action-modals')
+    @include('organisms.cajas.historial-action-modals')
 </div>
 
 @push('scripts')
-<script>
-    function historialApp() {
-        return {
-            expandidos: [],
-            modalCorregir: false,
-            modalAnular: false,
-            formCorregir: {
-                id: null,
-                numero_factura: '',
-                metodo_pago: 'EFECTIVO',
-                total_cobrado: 0,
-                nota: '',
-                url: ''
-            },
-            formAnular: {
-                id: null,
-                numero_factura: '',
-                total_cobrado: 0,
-                cantidad_turnos: 1,
-                motivo_anulacion: '',
-                url: ''
-            },
-
-            toggleExpand(id) {
-                if (this.expandidos.includes(id)) {
-                    this.expandidos = this.expandidos.filter(x => x !== id);
-                } else {
-                    this.expandidos.push(id);
-                }
-            },
-
-            estaExpandido(id) {
-                return this.expandidos.includes(id);
-            },
-
-            abrirModalCorregir(data) {
-                this.formCorregir = {
-                    id: data.id,
-                    numero_factura: data.numero_factura || '',
-                    metodo_pago: data.metodo_pago || 'EFECTIVO',
-                    total_cobrado: Number(data.total_cobrado || 0),
-                    nota: '',
-                    url: data.url
-                };
-                this.modalCorregir = true;
-            },
-
-            abrirModalAnular(data) {
-                this.formAnular = {
-                    id: data.id,
-                    numero_factura: data.numero_factura || '',
-                    total_cobrado: Number(data.total_cobrado || 0),
-                    cantidad_turnos: Number(data.cantidad_turnos || 1),
-                    motivo_anulacion: '',
-                    url: data.url
-                };
-                this.modalAnular = true;
-            }
-        };
-    }
-</script>
+<script src="{{ asset('js/cajas/historial.js') }}"></script>
 @endpush
 @endsection

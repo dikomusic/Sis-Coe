@@ -40,16 +40,15 @@ class HistorialCobrosService
     }
 
     /**
-     * Corrige N° de Factura o Método de Pago dejando rastro de auditoría en observacion.
+     * Corrige N° de Factura / Recibo dejando rastro de auditoría en observacion.
      */
     public function corregirComprobante(
         int $comprobanteId,
         string $nuevoNumeroFactura,
-        string $nuevoMetodoPago,
         ?string $nota,
         int $usuarioId
     ): ComprobantePago {
-        return DB::transaction(function () use ($comprobanteId, $nuevoNumeroFactura, $nuevoMetodoPago, $nota, $usuarioId) {
+        return DB::transaction(function () use ($comprobanteId, $nuevoNumeroFactura, $nota, $usuarioId) {
             $comprobante = $this->comprobanteRepo->findConDetalles($comprobanteId);
             if (!$comprobante) {
                 throw new Exception('El comprobante especificado no existe.');
@@ -59,9 +58,6 @@ class HistorialCobrosService
             }
 
             $numeroLimpio = mb_strtoupper(trim($nuevoNumeroFactura), 'UTF-8');
-            $metodoLimpio = (float) $comprobante->total_cobrado == 0.0
-                ? 'EXONERADO'
-                : strtoupper(trim($nuevoMetodoPago));
 
             $tipoComprobante = (float) $comprobante->total_cobrado == 0.0
                 ? 'EXONERADO'
@@ -70,9 +66,6 @@ class HistorialCobrosService
             $cambios = [];
             if ($comprobante->numero_factura !== $numeroLimpio) {
                 $cambios[] = "Factura {$comprobante->numero_factura} -> {$numeroLimpio}";
-            }
-            if ($comprobante->metodo_pago !== $metodoLimpio) {
-                $cambios[] = "Método {$comprobante->metodo_pago} -> {$metodoLimpio}";
             }
 
             if (empty($cambios) && empty(trim((string) $nota))) {
@@ -89,7 +82,6 @@ class HistorialCobrosService
             $comprobante->update([
                 'numero_factura'   => $numeroLimpio,
                 'tipo_comprobante' => $tipoComprobante,
-                'metodo_pago'      => $metodoLimpio,
                 'observacion'      => $observacionFinal,
             ]);
 
@@ -132,6 +124,15 @@ class HistorialCobrosService
                     continue;
                 }
 
+                // CRÍTICO: Si la línea corresponde a una Reposición de Tarjeta (Bs. 20),
+                // anular solo el cobro de reposición SIN anular el curso ni la tarjeta activa del alumno.
+                if (strtoupper((string) $detalle->tipo_beneficio) === 'REPOSICION_TARJETA') {
+                    if ($inscripcion->tarjeta && (int) $inscripcion->tarjeta->reimpresiones_count > 0) {
+                        $inscripcion->tarjeta->decrement('reimpresiones_count');
+                    }
+                    continue;
+                }
+
                 $inscripcion->update(['estado' => 'ANULADA']);
 
                 if ($inscripcion->tarjeta) {
@@ -149,5 +150,6 @@ class HistorialCobrosService
     {
         Cache::forget('cajas_stats_' . now()->toDateString());
         Cache::forget('admin_dashboard_stats');
+        Cache::forget('ventanilla_horarios');
     }
 }
