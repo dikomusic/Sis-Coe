@@ -141,7 +141,7 @@
 
     <!-- Main Content Area -->
     <div class="flex-1 flex flex-col pl-0 lg:pl-64 min-h-screen w-full min-w-0 transition-all duration-200">
-        @include('organisms.erp-topbar', ['title' => View::hasSection('title') ? View::getSection('title') . ' · Carnetización' : 'Carnetización COE'])
+        @include('organisms.layout.erp-topbar', ['title' => View::hasSection('title') ? View::getSection('title') . ' · Carnetización' : 'Carnetización COE'])
 
         <div class="px-6 pt-4">
             @if (session('exito'))

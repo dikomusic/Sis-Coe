@@ -15,6 +15,43 @@ class CredencialService
         protected CredencialRepositoryInterface $credencialRepo
     ) {}
 
+    public function obtenerDatosCreacion(string $tipo, int $id): array
+    {
+        $esSocio = ($tipo === 'socio' || $tipo === 'titular');
+        $entidadClass = $esSocio ? SocioTitular::class : BeneficiarioTitular::class;
+
+        $model = $esSocio
+            ? SocioTitular::with('credenciales')->findOrFail($id)
+            : BeneficiarioTitular::with('credenciales')->findOrFail($id);
+
+        $credenciales = $this->credencialRepo->listarPorEntidad($entidadClass, $id);
+
+        return compact('model', 'credenciales');
+    }
+
+    public function obtenerDatosImpresion(string $tipo, int $id): array
+    {
+        $esSocio = ($tipo === 'socio' || $tipo === 'titular');
+        $entidadClass = $esSocio ? SocioTitular::class : BeneficiarioTitular::class;
+
+        $model = $esSocio
+            ? SocioTitular::findOrFail($id)
+            : BeneficiarioTitular::with('socioTitular')->findOrFail($id);
+
+        $credencial = $this->credencialRepo->obtenerUltimaPorEntidad($entidadClass, $id);
+
+        return compact('model', 'credencial');
+    }
+
+    public function obtenerEntidad(string $tipo, int $id): SocioTitular|BeneficiarioTitular
+    {
+        $esSocio = ($tipo === 'socio' || $tipo === 'titular');
+
+        return $esSocio
+            ? SocioTitular::findOrFail($id)
+            : BeneficiarioTitular::findOrFail($id);
+    }
+
     public function emitirCredencial(string $tipo, int $id, array $datos, ?UploadedFile $imgFrontal = null, ?UploadedFile $imgTrasera = null): Credencial
     {
         $esSocio = ($tipo === 'socio' || $tipo === 'titular');

@@ -23,6 +23,10 @@ readonly class ClienteVentanillaDTO
         public ?string $ultimaDisciplina,
         public ?array $ultimoCurso,
         public array $cursosActivos,
+        public string $nombres = '',
+        public string $paterno = '',
+        public string $materno = '',
+        public string $ciRaw = '',
     ) {}
 
     public function toArray(): array
@@ -30,7 +34,11 @@ readonly class ClienteVentanillaDTO
         return [
             'id' => $this->id,
             'nombre_completo' => $this->nombreCompleto,
+            'nombres' => $this->nombres,
+            'paterno' => $this->paterno,
+            'materno' => $this->materno,
             'ci' => $this->ci,
+            'ci_raw' => $this->ciRaw,
             'tipo_persona' => $this->tipoPersona,
             'grado' => $this->grado,
             'telefono' => $this->telefono,

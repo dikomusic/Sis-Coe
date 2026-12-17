@@ -2,54 +2,39 @@
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
 use App\Models\BeneficiarioTitular;
 use Carbon\Carbon;
+use Illuminate\Console\Command;
 
 class VerificarEdadBeneficiarios extends Command
 {
-    /**
-     * Nombre del comando para llamar por consola o CRON.
-     */
     protected $signature = 'beneficiarios:verificar-edad';
 
-    /**
-     * Descripción visible al usar "php artisan list".
-     */
-    protected $description = 'Actualiza automáticamente el estado de beneficiarios hijos que cumplieron 28 años';
+    protected $description = 'Actualiza automáticamente a BAJA los beneficiarios hijos que cumplieron 25 años (normativa COE)';
 
-    /**
-     * Lógica del comando.
-     */
-    public function handle()
+    public function handle(): int
     {
-        $hoy = Carbon::now();
-
-        // Solo hijos
-        $beneficiarios = BeneficiarioTitular::whereIn('parentesco', [
-            'HIJO', 'HIJA', 'HIJASTRO', 'HIJASTRA'
-        ])->get();
+        $beneficiarios = BeneficiarioTitular::with(['persona', 'parentescoRel'])
+            ->where('estado_beneficiario', '!=', 'BAJA')
+            ->whereHas('parentescoRel', fn($q) => $q->where('aplica_limite_edad', true))
+            ->get();
 
         $contador = 0;
 
         foreach ($beneficiarios as $b) {
-            
-            if (!$b->fecha_nacimiento) {
+            $fechaNac = $b->persona?->fecha_nacimiento;
+            if (!$fechaNac) {
                 continue;
             }
 
-            $edad = Carbon::parse($b->fecha_nacimiento)->age;
-
-            if ($edad >= 28 && $b->estado_beneficiario !== 'BAJA') {
-                $b->estado_beneficiario = 'BAJA';
-                $b->observacion = 'Baja automática por superar los 28 años.';
-                $b->saveQuietly();
-
+            if (Carbon::parse($fechaNac)->age >= 25) {
+                $b->verificarBajaPorEdad();
                 $contador++;
             }
         }
 
-        $this->info("Actualización completada. Beneficiarios dados de baja: {$contador}");
+        $this->info("Verificación completada (límite 25 años). Beneficiarios dados de baja: {$contador}");
+
         return Command::SUCCESS;
     }
 }

@@ -5,6 +5,8 @@ namespace App\Modules\Seguridad\Services;
 use App\Models\GuardiaTurno;
 use App\Models\User;
 use App\Modules\Seguridad\Contracts\UsuarioRepositoryInterface;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -17,9 +19,15 @@ class UsuarioService
         'NOCHE' => ['nombre' => 'Turno noche', 'horario' => '23:00 – 07:00', 'orden' => 3],
     ];
 
+    public const CACHE_TURNOS_KEY = 'seguridad_guardia_turnos_base';
+
     public static function asegurarTurnosBase(): void
     {
         if (!Schema::hasTable('guardia_turnos')) {
+            return;
+        }
+
+        if (GuardiaTurno::whereIn('codigo', array_keys(self::TURNOS_BASE))->count() === count(self::TURNOS_BASE)) {
             return;
         }
 
@@ -35,6 +43,21 @@ class UsuarioService
                 ]
             );
         }
+
+        Cache::forget(self::CACHE_TURNOS_KEY);
+    }
+
+    public static function obtenerTurnosBaseCacheados(): Collection
+    {
+        return Cache::remember(self::CACHE_TURNOS_KEY, 3600, function () {
+            if (!Schema::hasTable('guardia_turnos')) {
+                return collect();
+            }
+
+            self::asegurarTurnosBase();
+
+            return GuardiaTurno::orderBy('orden')->get(['id', 'codigo', 'nombre', 'horario', 'orden']);
+        });
     }
 
     public function __construct(
@@ -152,5 +175,7 @@ class UsuarioService
                 ]
             );
         }
+
+        Cache::forget(self::CACHE_TURNOS_KEY);
     }
 }

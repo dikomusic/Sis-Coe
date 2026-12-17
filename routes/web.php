@@ -15,7 +15,16 @@ use App\Modules\Credenciales\Http\Controllers\CredencialController;
 use App\Modules\Consultas\Http\Controllers\ConsultaGeneralController;
 use App\Modules\Consultas\Http\Controllers\ConsultaBeneficiarioController;
 use App\Modules\Consultas\Http\Controllers\ConsultaCredencialController;
-use App\Modules\Cajas\Http\Controllers\CajaController as CajasModuleController;
+use App\Modules\Cajas\Http\Controllers\PanelCajaController;
+use App\Modules\Cajas\Http\Controllers\VentanillaController;
+use App\Modules\Cajas\Http\Controllers\HistorialCobrosController;
+use App\Modules\Cajas\Http\Controllers\HorariosCuposController;
+use App\Modules\Cajas\Http\Controllers\ConfiguracionOfertaController;
+use App\Modules\Cajas\Http\Controllers\ReprogramacionController;
+use App\Modules\Cajas\Http\Controllers\ReportesCajaController;
+use App\Modules\Cajas\Http\Controllers\ClienteCajaController;
+use App\Modules\Cajas\Http\Controllers\ProfesoresDisciplinasController;
+use App\Modules\Cajas\Http\Controllers\CicloPiscinaController;
 use App\Modules\Guardia\Http\Controllers\GuardiaController;
 use App\Modules\Guardia\Http\Controllers\GuardiaUsuarioController;
 use App\Modules\Guardia\Http\Controllers\NovedadController;
@@ -124,30 +133,72 @@ Route::middleware('auth')->group(function () {
     });
 
     // ====================================================
-    // MÓDULO CAJAS & FINANZAS
+    // MÓDULO CAJAS & FINANZAS (CONTROLADORES SRP)
     // ====================================================
     Route::middleware('role:ADMIN,CAJERO,CAJAS')->prefix('cajas')->name('cajas.')->group(function () {
-        Route::get('/', [CajasModuleController::class, 'index'])->name('index');
-        Route::get('/ventanilla', [CajasModuleController::class, 'ventanilla'])->name('ventanilla');
-        Route::get('/nueva-inscripcion', [CajasModuleController::class, 'ventanilla'])->name('create');
-        Route::post('/inscripciones', [CajasModuleController::class, 'guardarInscripcion'])->name('store');
-        Route::post('/inscripciones-lote', [CajasModuleController::class, 'guardarLoteInscripciones'])->name('store-lote');
-        Route::get('/historial', [CajasModuleController::class, 'historial'])->name('historial');
-        Route::patch('/comprobantes/{id}/corregir', [CajasModuleController::class, 'corregirComprobante'])->name('comprobantes.corregir');
-        Route::post('/comprobantes/{id}/anular', [CajasModuleController::class, 'anularComprobante'])->name('comprobantes.anular');
-        Route::get('/alumnos', [CajasModuleController::class, 'alumnos'])->name('alumnos');
-        Route::get('/alumnos/{id}', [CajasModuleController::class, 'detalleAlumno'])->name('alumnos.detalle');
-        Route::get('/tarjeta/{id}', [CajasModuleController::class, 'verTarjeta'])->name('tarjeta');
-        Route::get('/horarios-cupos', [CajasModuleController::class, 'horarios'])->name('horarios');
-        Route::post('/cambiar-temporada', [CajasModuleController::class, 'cambiarTemporada'])->name('cambiar-temporada');
-        Route::get('/reprogramaciones', [CajasModuleController::class, 'reprogramaciones'])->name('reprogramaciones');
-        Route::post('/reprogramaciones', [CajasModuleController::class, 'guardarReprogramacion'])->name('reprogramaciones.store');
-        Route::get('/reportes', [CajasModuleController::class, 'reportes'])->name('reportes');
+        // Panel Operativo
+        Route::get('/', [PanelCajaController::class, 'index'])->name('index');
 
-        // APIs AJAX para la ventanilla rápida
-        Route::get('/api/buscar-persona', [CajasModuleController::class, 'buscarPersona'])->name('api.buscarPersona');
-        Route::get('/api/disciplinas/{id}/horarios', [CajasModuleController::class, 'obtenerHorariosPorDisciplina'])->name('api.horariosPorDisciplina');
-        Route::post('/api/registrar-particular', [CajasModuleController::class, 'registrarParticular'])->name('api.registrarParticular');
+        // Ventanilla POS & Tarjetas
+        Route::get('/ventanilla', [VentanillaController::class, 'index'])->name('ventanilla');
+        Route::get('/nueva-inscripcion', [VentanillaController::class, 'index'])->name('create');
+        Route::post('/inscripciones', [VentanillaController::class, 'guardarInscripcion'])->name('store');
+        Route::post('/inscripciones-lote', [VentanillaController::class, 'guardarLoteInscripciones'])->name('store-lote');
+        Route::get('/tarjeta/{id}', [VentanillaController::class, 'verTarjeta'])->name('tarjeta');
+
+        // APIs AJAX para Ventanilla y Panel
+        Route::get('/api/buscar-persona', [VentanillaController::class, 'buscarPersona'])->name('api.buscarPersona');
+        Route::get('/api/disciplinas/{id}/horarios', [VentanillaController::class, 'obtenerHorariosPorDisciplina'])->name('api.horariosPorDisciplina');
+        Route::post('/api/registrar-particular', [VentanillaController::class, 'registrarParticular'])->name('api.registrarParticular');
+        Route::patch('/api/clientes/{id}', [VentanillaController::class, 'actualizarClienteRapido'])->name('api.actualizarCliente');
+
+        // Historial de Cobros y Facturación (1:N)
+        Route::get('/historial', [HistorialCobrosController::class, 'index'])->name('historial');
+        Route::patch('/comprobantes/{id}/corregir', [HistorialCobrosController::class, 'corregir'])->name('comprobantes.corregir');
+        Route::post('/comprobantes/{id}/anular', [HistorialCobrosController::class, 'anular'])->name('comprobantes.anular');
+
+        // Clientes / Alumnos & Expediente (Retiro proporcional + refacturación + Reposición Bs. 20)
+        Route::get('/alumnos', [ClienteCajaController::class, 'index'])->name('alumnos');
+        Route::get('/alumnos/{id}', [ClienteCajaController::class, 'show'])->name('alumnos.detalle');
+        Route::patch('/alumnos/{id}', [ClienteCajaController::class, 'update'])->name('alumnos.update');
+        Route::post('/inscripciones/{id}/anular', [ClienteCajaController::class, 'anularInscripcion'])->name('inscripciones.anular');
+        Route::post('/tarjetas/{id}/reponer', [ClienteCajaController::class, 'reponerTarjeta'])->name('tarjetas.reponer');
+
+        // Horarios y Cupos (Módulo de SOLO VISUALIZACIÓN: Mapa Semanal, Cupos y Nóminas bajo demanda)
+        Route::get('/horarios-cupos', [HorariosCuposController::class, 'index'])->name('horarios');
+        Route::get('/api/horarios/{id}/nomina', [HorariosCuposController::class, 'nominaTurno'])->name('api.nominaTurno');
+
+        // Configuración de Oferta (4 Submódulos: Turnos y Horarios, Profesores, Ciclo Piscina, Disciplinas)
+        Route::get('/configuracion', [ConfiguracionOfertaController::class, 'index'])->name('configuracion');
+        Route::post('/cambiar-temporada', [ConfiguracionOfertaController::class, 'cambiarTemporada'])->name('cambiar-temporada');
+        Route::post('/horarios-cupos', [ConfiguracionOfertaController::class, 'store'])->name('horarios.store');
+        Route::patch('/horarios-cupos/{id}', [ConfiguracionOfertaController::class, 'update'])->name('horarios.update');
+        Route::delete('/horarios-cupos/{id}', [ConfiguracionOfertaController::class, 'destroy'])->name('horarios.destroy');
+
+        // Ciclo Oficial de 4 Semanas de Piscina (Configurable por CAJERO y ADMIN)
+        Route::post('/ciclo-piscina', [CicloPiscinaController::class, 'store'])->name('ciclo-piscina.store');
+        Route::post('/ciclo-piscina/siguiente', [CicloPiscinaController::class, 'siguiente'])->name('ciclo-piscina.siguiente');
+        Route::post('/ciclo-piscina/{id}/activar', [CicloPiscinaController::class, 'activar'])->name('ciclo-piscina.activar');
+
+        // Profesores (CRUD habilitado para CAJERO y ADMIN) y Disciplinas (CRUD SOLO ADMIN)
+        Route::get('/profesores', [ProfesoresDisciplinasController::class, 'index'])->name('profesores');
+        Route::post('/profesores', [ProfesoresDisciplinasController::class, 'storeProfesor'])->name('profesores.store');
+        Route::patch('/profesores/{id}', [ProfesoresDisciplinasController::class, 'updateProfesor'])->name('profesores.update');
+
+        Route::middleware('role:ADMIN')->group(function () {
+            Route::post('/disciplinas', [ProfesoresDisciplinasController::class, 'storeDisciplina'])->name('disciplinas.store');
+            Route::patch('/disciplinas/{id}', [ProfesoresDisciplinasController::class, 'updateDisciplina'])->name('disciplinas.update');
+        });
+
+        // Reprogramaciones (Extensión de fecha y Cambio de Titular/Horario con Evidencia)
+        Route::get('/reprogramaciones', [ReprogramacionController::class, 'index'])->name('reprogramaciones');
+        Route::get('/api/reprogramaciones/tarjetas', [ReprogramacionController::class, 'buscarTarjetas'])->name('api.reprogramaciones.tarjetas');
+        Route::post('/reprogramaciones', [ReprogramacionController::class, 'store'])->name('reprogramaciones.store');
+
+        // Arqueo y Reportes (Vista + PDF con firmas + Excel)
+        Route::get('/reportes', [ReportesCajaController::class, 'index'])->name('reportes');
+        Route::get('/reportes/pdf', [ReportesCajaController::class, 'exportarPdf'])->name('reportes.pdf');
+        Route::get('/reportes/excel', [ReportesCajaController::class, 'exportarExcel'])->name('reportes.excel');
     });
 
     // ====================================================

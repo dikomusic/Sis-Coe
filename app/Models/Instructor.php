@@ -21,7 +21,14 @@ class Instructor extends Model
 
     public function horarios()
     {
-        return $this->hasMany(HorarioCurso::class, 'instructor_id');
+        return $this->belongsToMany(HorarioCurso::class, 'horario_instructores', 'instructor_id', 'horario_curso_id')
+            ->withPivot('rol')
+            ->withTimestamps();
+    }
+
+    public function horariosCursos()
+    {
+        return $this->horarios();
     }
 
     public function getNombreCompletoAttribute(): string
