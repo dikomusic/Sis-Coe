@@ -1100,4 +1100,28 @@ class CajasFlujoOperativoTest extends TestCase
         $admin = $this->obtenerUsuarioPorRol('ADMIN');
         $this->actingAs($admin)->get(route('usuarios.index'))->assertOk();
     }
+
+    public function test_database_seeder_es_idempotente_y_garantiza_catalogo_oficial_y_usuarios_base(): void
+    {
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+        $totalDisciplinas1 = DB::table('disciplinas')->count();
+        $totalInstructores1 = DB::table('instructores')->count();
+        $totalHorarios1 = DB::table('horarios_cursos')->count();
+
+        // Ejecutar por segunda vez debe ser 100% idempotente (cero duplicados)
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+
+        $this->assertEquals($totalDisciplinas1, DB::table('disciplinas')->count());
+        $this->assertEquals($totalInstructores1, DB::table('instructores')->count());
+        $this->assertEquals($totalHorarios1, DB::table('horarios_cursos')->count());
+
+        $this->assertDatabaseHas('users', ['email' => 'admin@siscoe.bo', 'rol' => 'ADMIN']);
+        $this->assertDatabaseHas('users', ['email' => 'cajero@siscoe.bo', 'rol' => 'CAJERO']);
+        $this->assertDatabaseHas('users', ['email' => 'carnetizacion@siscoe.bo', 'rol' => 'USUARIO']);
+        $this->assertDatabaseHas('users', ['email' => 'guardia1@siscoe.bo', 'rol' => 'GUARDIA']);
+        $this->assertDatabaseHas('disciplinas', ['nombre' => 'NATACION', 'activo' => true]);
+        $this->assertDatabaseHas('disciplinas', ['nombre' => 'GIMNASIO', 'activo' => true]);
+        $this->assertDatabaseHas('disciplinas', ['nombre' => 'PISCINA LIBRE', 'activo' => true]);
+        $this->assertDatabaseHas('ciclos_piscina', ['activo' => true]);
+    }
 }
