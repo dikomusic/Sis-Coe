@@ -7,11 +7,8 @@
     @keydown.escape.window="modalAdmin = false"
 >
     <div @click.away="modalAdmin = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-        <div class="flex items-start justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div>
-                <h3 class="font-black text-sm text-slate-900 dark:text-white" x-text="modoAdmin === 'crear' ? 'Nuevo Horario / Curso' : 'Editar Horario / Curso'"></h3>
-                <p class="text-[11px] text-slate-500 mt-0.5">Cambios aplicados en tiempo real en Ventanilla, Cupos y Nóminas.</p>
-            </div>
+        <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+            <h3 class="font-black text-sm text-slate-900 dark:text-white" x-text="modoAdmin === 'crear' ? 'Nuevo Horario / Curso' : 'Editar Horario / Curso'"></h3>
             <button type="button" @click="modalAdmin = false" class="text-slate-400 hover:text-slate-600 p-1 font-bold">✕</button>
         </div>
 
@@ -69,11 +66,11 @@
                 <div class="flex flex-wrap items-center justify-between gap-1 mb-1">
                     <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Días de Clase *</label>
                     <div class="flex flex-wrap items-center gap-1">
-                        <template x-for="preset in ['MARTES A VIERNES', 'LUNES A VIERNES', 'LUNES A SABADO', 'SABADOS', 'HORARIO LIBRE']" :key="preset">
+                        <template x-for="preset in ['MARTES A VIERNES', 'LUN, MIE Y VIE', 'LUNES A VIERNES', 'LUNES A SABADO', 'SABADOS', 'HORARIO LIBRE']" :key="preset">
                             <button type="button" @click="formAdmin.dias_resumen = preset"
                                     class="px-1.5 py-0.5 rounded text-[9px] font-bold transition-colors border"
                                     :class="formAdmin.dias_resumen === preset ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200'"
-                                    x-text="preset === 'MARTES A VIERNES' ? 'Mar-Vie' : (preset === 'LUNES A VIERNES' ? 'Lun-Vie' : (preset === 'LUNES A SABADO' ? 'Lun-Sáb' : (preset === 'SABADOS' ? 'Sábados' : 'Libre')))">
+                                    x-text="preset === 'MARTES A VIERNES' ? 'Mar-Vie' : (preset === 'LUN, MIE Y VIE' ? 'Lun-Mié-Vie' : (preset === 'LUNES A VIERNES' ? 'Lun-Vie' : (preset === 'LUNES A SABADO' ? 'Lun-Sáb' : (preset === 'SABADOS' ? 'Sáb' : 'Libre'))))">
                             </button>
                         </template>
                     </div>

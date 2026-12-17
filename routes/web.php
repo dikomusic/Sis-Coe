@@ -164,8 +164,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/inscripciones/{id}/anular', [ClienteCajaController::class, 'anularInscripcion'])->name('inscripciones.anular');
         Route::post('/tarjetas/{id}/reponer', [ClienteCajaController::class, 'reponerTarjeta'])->name('tarjetas.reponer');
 
-        // Horarios y Cupos (Módulo de SOLO VISUALIZACIÓN: Mapa Semanal, Cupos y Nóminas)
+        // Horarios y Cupos (Módulo de SOLO VISUALIZACIÓN: Mapa Semanal, Cupos y Nóminas bajo demanda)
         Route::get('/horarios-cupos', [HorariosCuposController::class, 'index'])->name('horarios');
+        Route::get('/api/horarios/{id}/nomina', [HorariosCuposController::class, 'nominaTurno'])->name('api.nominaTurno');
 
         // Configuración de Oferta (4 Submódulos: Turnos y Horarios, Profesores, Ciclo Piscina, Disciplinas)
         Route::get('/configuracion', [ConfiguracionOfertaController::class, 'index'])->name('configuracion');

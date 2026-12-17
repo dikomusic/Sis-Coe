@@ -1,90 +1,50 @@
 <!-- Organismo: Mapa Visual de Horarios (SOLO VISUALIZACIÓN · Grilla Semanal + Vista Móvil) -->
 <div x-show="vistaTurnos === 'mapa'" x-cloak class="space-y-3">
 
-    <!-- Panel Superior: Estado General de Conflictos en el Mapa -->
+    <!-- Tira compacta de alertas SOLO cuando existen conflictos (0px cuando todo está limpio) -->
     <div
-        class="rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 transition-colors"
-        :class="resumenAlertasMapa.total > 0
-            ? 'border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/30'
-            : 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/20'"
+        x-show="resumenAlertasMapa.total > 0"
+        x-cloak
+        class="rounded-xl border border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/30 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
     >
-        <div class="flex flex-wrap items-center gap-2">
-            <template x-if="resumenAlertasMapa.total === 0">
-                <div class="flex items-center gap-2">
-                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-black">✓</span>
-                    <div>
-                        <p class="text-xs font-black text-emerald-900 dark:text-emerald-200">
-                            Mapa horario sin conflictos
-                        </p>
-                        <p class="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
-                            Vista de consulta rápida de horarios y cupos. Haga clic en cualquier clase para ver o imprimir su nómina.
-                        </p>
-                    </div>
-                </div>
-            </template>
-
-            <template x-if="resumenAlertasMapa.total > 0">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-100 dark:bg-rose-900/70 text-rose-700 dark:text-rose-300 text-xs font-black">!</span>
-                    <span class="text-xs font-black text-rose-900 dark:text-rose-200">
-                        <span x-text="resumenAlertasMapa.total"></span> turno(s) con alertas:
-                    </span>
-
-                    <span x-show="resumenAlertasMapa.choqueDocente > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white">
-                        Choque docente: <span x-text="resumenAlertasMapa.choqueDocente"></span>
-                    </span>
-                    <span x-show="resumenAlertasMapa.sinDocente > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white">
-                        Sin docente: <span x-text="resumenAlertasMapa.sinDocente"></span>
-                    </span>
-                    <span x-show="resumenAlertasMapa.choqueAmbiente > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500 text-white">
-                        Cruce ambiente: <span x-text="resumenAlertasMapa.choqueAmbiente"></span>
-                    </span>
-                    <span x-show="resumenAlertasMapa.cupoPiscina > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-600 text-white">
-                        Piscina &gt;18: <span x-text="resumenAlertasMapa.cupoPiscina"></span>
-                    </span>
-                    <span x-show="resumenAlertasMapa.horaInvalida > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-800 text-white">
-                        Hora inválida: <span x-text="resumenAlertasMapa.horaInvalida"></span>
-                    </span>
-                </div>
-            </template>
+        <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-black text-rose-800 dark:text-rose-200">
+                ⚠ <span x-text="resumenAlertasMapa.total"></span> alerta(s):
+            </span>
+            <span x-show="resumenAlertasMapa.choqueDocente > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white">
+                Choque docente (<span x-text="resumenAlertasMapa.choqueDocente"></span>)
+            </span>
+            <span x-show="resumenAlertasMapa.sinDocente > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white">
+                Sin docente (<span x-text="resumenAlertasMapa.sinDocente"></span>)
+            </span>
+            <span x-show="resumenAlertasMapa.choqueAmbiente > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500 text-white">
+                Cruce ambiente (<span x-text="resumenAlertasMapa.choqueAmbiente"></span>)
+            </span>
+            <span x-show="resumenAlertasMapa.cupoPiscina > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-600 text-white">
+                Piscina &gt;18 (<span x-text="resumenAlertasMapa.cupoPiscina"></span>)
+            </span>
+            <span x-show="resumenAlertasMapa.horaInvalida > 0" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-800 text-white">
+                Hora inválida (<span x-text="resumenAlertasMapa.horaInvalida"></span>)
+            </span>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5">
             <button
                 type="button"
-                x-show="resumenAlertasMapa.total > 0"
                 @click="soloErroresMapa = !soloErroresMapa"
-                class="px-3 py-1.5 rounded-lg text-[11px] font-black transition-colors border"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-black transition-colors border"
                 :class="soloErroresMapa
-                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                    ? 'bg-rose-600 text-white border-rose-600'
                     : 'bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 hover:bg-rose-100'"
-            >
-                <span x-text="soloErroresMapa ? 'Mostrar todos los turnos' : 'Ver solo alertas (' + resumenAlertasMapa.total + ')'"></span>
-            </button>
+                x-text="soloErroresMapa ? 'Ver todos' : 'Solo alertas'"
+            ></button>
             <a
-                x-show="resumenAlertasMapa.total > 0"
                 href="{{ route('cajas.configuracion', ['tab' => 'horarios']) }}"
-                class="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors"
+                class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-800"
             >
-                Corregir en Configuración →
+                Corregir →
             </a>
         </div>
-    </div>
-
-    <!-- Leyenda Compacta -->
-    <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500 dark:text-slate-400">
-        <div class="flex flex-wrap items-center gap-3">
-            <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Disponible
-            </span>
-            <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> Pocos cupos / Advertencia
-            </span>
-            <span class="inline-flex items-center gap-1.5">
-                <span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span> Lleno o conflicto
-            </span>
-        </div>
-        <span class="hidden sm:inline">Clic en cualquier tarjeta para ver la <strong>nómina de alumnos</strong> e imprimirla</span>
     </div>
 
     <!-- ================================================================== -->
@@ -129,7 +89,6 @@
                             <!-- Columna fija de Hora -->
                             <td class="sticky left-0 z-10 bg-slate-50/95 dark:bg-slate-950/95 border-r border-slate-200 dark:border-slate-800 px-2 py-2.5 text-center align-top">
                                 <span class="font-mono text-xs font-black text-slate-800 dark:text-slate-200" x-text="fila.horaStr"></span>
-                                <span class="block text-[9px] font-semibold text-slate-400 mt-0.5" x-text="fila.totalFila + ' clase' + (fila.totalFila === 1 ? '' : 's')"></span>
                             </td>
 
                             <!-- Celdas por Día -->
@@ -192,23 +151,16 @@
                                                         <!-- Línea 3: Ambiente + Nivel -->
                                                         <p x-show="t.ambiente" class="text-[9.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5" x-text="t.ambiente + (t.nivel && t.nivel !== 'GENERAL' ? ' · ' + t.nivel : '')"></p>
 
-                                                        <!-- Alertas SOLO si aplican a ESTE día -->
+                                                        <!-- Alerta compacta de 1 línea (detalle completo en tooltip y modal) -->
                                                         <template x-if="obtenerAlertasTurnoDia(t, dia.codigo).length > 0">
-                                                            <div class="space-y-1 mt-1.5">
+                                                            <div class="flex flex-wrap gap-1 mt-1">
                                                                 <template x-for="al in obtenerAlertasTurnoDia(t, dia.codigo)" :key="'al-' + dia.codigo + '-' + al.tipo">
-                                                                    <div
-                                                                        class="rounded px-1.5 py-1 text-[9px] leading-snug"
-                                                                        :class="al.nivel === 'error'
-                                                                            ? 'bg-rose-600/10 text-rose-800 dark:text-rose-200 border border-rose-300/70 dark:border-rose-800'
-                                                                            : 'bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-300/80 dark:border-amber-800'"
-                                                                    >
-                                                                        <span
-                                                                            class="inline-block px-1 py-0.2 rounded text-[8px] font-black uppercase mr-1"
-                                                                            :class="al.nivel === 'error' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'"
-                                                                            x-text="'⚠ ' + al.etiqueta"
-                                                                        ></span>
-                                                                        <span class="font-semibold" x-text="al.detalle"></span>
-                                                                    </div>
+                                                                    <span
+                                                                        class="inline-block px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase leading-none"
+                                                                        :class="al.nivel === 'error' ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'"
+                                                                        :title="al.detalle"
+                                                                        x-text="'⚠ ' + al.etiqueta"
+                                                                    ></span>
                                                                 </template>
                                                             </div>
                                                         </template>
@@ -314,26 +266,21 @@
         </div>
     </div>
 
-    <!-- Acceso Libre (Franja Informativa Limpia) -->
+    <!-- Acceso Libre -->
     <template x-if="turnosAccesoLibre.length > 0 && !soloErroresMapa">
-        <div class="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 text-[10px] font-black uppercase">Acceso Libre</span>
-                <span class="text-[11px] text-slate-500">Horarios continuos sin cupo fijo por carril</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <template x-for="t in turnosAccesoLibre" :key="'mapa-libre-' + t.id">
-                    <button
-                        type="button"
-                        @click="abrirListaAlumnos(t)"
-                        class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200/80 dark:border-indigo-800/60 hover:border-indigo-400 text-[11px] transition-colors"
-                    >
-                        <span class="font-black text-slate-900 dark:text-white" x-text="t.disciplina_nombre"></span>
-                        <span class="font-mono text-[10px] text-slate-500" x-text="t.horario_str"></span>
-                        <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[10px]" x-text="t.total_activos + ' activos'"></span>
-                    </button>
-                </template>
-            </div>
+        <div class="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 px-3 py-2 flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/60 text-indigo-800 dark:text-indigo-200 text-[10px] font-black uppercase">Acceso Libre</span>
+            <template x-for="t in turnosAccesoLibre" :key="'mapa-libre-' + t.id">
+                <button
+                    type="button"
+                    @click="abrirListaAlumnos(t)"
+                    class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200/80 dark:border-indigo-800/60 hover:border-indigo-400 text-[11px] transition-colors"
+                >
+                    <span class="font-black text-slate-900 dark:text-white" x-text="t.disciplina_nombre"></span>
+                    <span class="font-mono text-[10px] text-slate-500" x-text="t.horario_str"></span>
+                    <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[10px]" x-text="t.total_activos"></span>
+                </button>
+            </template>
         </div>
     </template>
 </div>

@@ -37,8 +37,10 @@ window.configuracionOfertaApp = function (cfg) {
         profExpandido: {},
         discExpandida: {},
 
-        // Modal Nómina
+        // Modal Nómina (carga bajo demanda AJAX)
         modalAlumnos: false,
+        cargandoNomina: false,
+        nominaCache: {},
         turnoSeleccionado: null,
         subfiltroModal: 'ACTIVOS',
         busquedaAlumnoModal: '',
@@ -235,11 +237,43 @@ window.configuracionOfertaApp = function (cfg) {
             }
         },
 
-        abrirListaAlumnos(turno) {
+        async abrirListaAlumnos(turno) {
             this.turnoSeleccionado = turno;
             this.subfiltroModal = turno.total_activos > 0 ? 'ACTIVOS' : 'TODOS';
             this.busquedaAlumnoModal = '';
             this.modalAlumnos = true;
+
+            if (Array.isArray(turno.alumnos)) {
+                this.cargandoNomina = false;
+                return;
+            }
+            if (this.nominaCache[turno.id]) {
+                turno.alumnos = this.nominaCache[turno.id];
+                this.cargandoNomina = false;
+                return;
+            }
+
+            this.cargandoNomina = true;
+            try {
+                const resp = await fetch(`${cfg.routes.nominaBase}/${turno.id}/nomina`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    const lista = Array.isArray(data.alumnos) ? data.alumnos : [];
+                    this.nominaCache[turno.id] = lista;
+                    turno.alumnos = lista;
+                    turno.total_activos = data.total_activos ?? turno.total_activos;
+                    turno.total_ex_alumnos = data.total_ex_alumnos ?? turno.total_ex_alumnos;
+                    turno.total_historico_personas = data.total_historico_personas ?? turno.total_historico_personas;
+                } else {
+                    turno.alumnos = [];
+                }
+            } catch (e) {
+                turno.alumnos = [];
+            } finally {
+                this.cargandoNomina = false;
+            }
         },
 
         imprimirNominaProfesor() {
@@ -349,6 +383,10 @@ window.configuracionOfertaApp = function (cfg) {
 
         ajustarHoraFinAutomatica() {
             if (!this.formAdmin.hora_inicio) return;
+            // Al editar un turno existente (ej. 1h30 o 2h), solo reajustar si hora_fin quedó inválida
+            if (this.modoAdmin === 'editar' && this.formAdmin.hora_fin && this.formAdmin.hora_fin > this.formAdmin.hora_inicio) {
+                return;
+            }
             const [h, m] = this.formAdmin.hora_inicio.split(':').map(Number);
             if (isNaN(h) || isNaN(m)) return;
             const hFin = Math.min(23, h + 1);

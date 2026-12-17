@@ -1,7 +1,7 @@
 @extends('templates.erp-layout', ['title' => 'Reprogramaciones'])
 
 @section('content')
-<div class="max-w-7xl mx-auto space-y-4" x-data="reprogramacionesApp()">
+<div class="max-w-7xl mx-auto space-y-4" x-data="reprogramacionesApp(window.__REPROGRAMACIONES_CFG__)">
     <!-- Cabecera Compacta -->
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
         <div>
@@ -12,23 +12,6 @@
             Ir a Ventanilla
         </a>
     </div>
-
-    <!-- Mensajes Flash / Validación -->
-    @if(session('success'))
-        <div class="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-800 dark:text-emerald-200">
-            {{ session('success') }}
-        </div>
-    @endif
-    @if(session('error'))
-        <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-800 dark:text-rose-200">
-            {{ session('error') }}
-        </div>
-    @endif
-    @if(isset($errors) && $errors->any())
-        <div class="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-800 dark:text-rose-200">
-            {{ $errors->first() }}
-        </div>
-    @endif
 
     <!-- Organismo: Formulario de Reprogramación -->
     @include('organisms.cajas.reprogramacion-form')
@@ -139,75 +122,12 @@
 
 @push('scripts')
 <script>
-function reprogramacionesApp() {
-    return {
-        busquedaTarjeta: '',
-        buscandoTarjetas: false,
-        tarjetasEncontradas: [],
-        tarjetaSeleccionada: null,
-
-        tipoReprogramacion: 'EXTENSION_FECHA',
-        nuevaFecha: '',
-
-        busquedaNuevoTitular: '',
-        resultadosNuevoTitular: [],
-        nuevoTitular: null,
-        nuevoHorarioId: '',
-
-        async buscarTarjetas() {
-            const q = this.busquedaTarjeta.trim();
-            if (q.length < 2) {
-                this.tarjetasEncontradas = [];
-                return;
-            }
-            this.buscandoTarjetas = true;
-            try {
-                const res = await fetch(`{{ route('cajas.api.reprogramaciones.tarjetas') }}?q=${encodeURIComponent(q)}`);
-                if (res.ok) this.tarjetasEncontradas = await res.json();
-            } finally {
-                this.buscandoTarjetas = false;
-            }
-        },
-
-        seleccionarTarjeta(t) {
-            this.tarjetaSeleccionada = t;
-            this.tipoReprogramacion = 'EXTENSION_FECHA';
-            this.nuevaFecha = t.fecha_vencimiento || '';
-            this.nuevoHorarioId = String(t.horario_curso_id || '');
-            this.nuevoTitular = null;
-            this.busquedaNuevoTitular = '';
-            this.resultadosNuevoTitular = [];
-        },
-
-        limpiarSeleccion() {
-            this.tarjetaSeleccionada = null;
-            this.busquedaTarjeta = '';
-            this.tarjetasEncontradas = [];
-        },
-
-        sumarDiasVencimiento(dias) {
-            const baseStr = this.tarjetaSeleccionada?.fecha_vencimiento || '{{ date("Y-m-d") }}';
-            const partes = baseStr.split('-');
-            if (partes.length !== 3) return;
-            const d = new Date(parseInt(partes[0]), parseInt(partes[1]) - 1, parseInt(partes[2]));
-            d.setDate(d.getDate() + dias);
-            const y = d.getFullYear();
-            const m = String(d.getMonth() + 1).padStart(2, '0');
-            const day = String(d.getDate()).padStart(2, '0');
-            this.nuevaFecha = `${y}-${m}-${day}`;
-        },
-
-        async buscarNuevoTitular() {
-            const q = this.busquedaNuevoTitular.trim();
-            if (q.length < 2) {
-                this.resultadosNuevoTitular = [];
-                return;
-            }
-            const res = await fetch(`{{ route('cajas.api.buscarPersona') }}?q=${encodeURIComponent(q)}`);
-            if (res.ok) this.resultadosNuevoTitular = await res.json();
-        }
+    window.__REPROGRAMACIONES_CFG__ = {
+        buscarTarjetasUrl: @js(route('cajas.api.reprogramaciones.tarjetas')),
+        buscarPersonaUrl: @js(route('cajas.api.buscarPersona')),
+        hoy: @js(date('Y-m-d')),
     };
-}
 </script>
+<script src="{{ asset('js/cajas/reprogramaciones.js') }}"></script>
 @endpush
 @endsection

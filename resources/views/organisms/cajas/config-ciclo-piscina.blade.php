@@ -39,24 +39,17 @@
         }
     }"
 >
-    <!-- Banner Destacado del Ciclo Vigente -->
-    <div class="rounded-xl border border-cyan-200 dark:border-cyan-900 bg-cyan-50/70 dark:bg-cyan-950/30 p-4 flex flex-wrap items-center justify-between gap-4">
-        <div class="space-y-1">
-            <span class="inline-block px-2 py-0.5 rounded bg-cyan-600 text-white text-[10px] font-black uppercase">
-                Regla Oficial COE · 4 Semanas de Piscina
-            </span>
+    <!-- Banner Compacto del Ciclo Vigente -->
+    <div class="rounded-xl border border-cyan-200 dark:border-cyan-900 bg-cyan-50/70 dark:bg-cyan-950/30 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
+            <span class="px-2 py-0.5 rounded bg-cyan-600 text-white text-[10px] font-black uppercase">Ciclo Activo</span>
             @if(!empty($cicloPiscinaActivo))
-                <h3 class="text-base font-black text-slate-900 dark:text-white">
-                    {{ $cicloPiscinaActivo['nombre'] }}
-                </h3>
-                <p class="text-xs text-slate-600 dark:text-slate-300">
-                    Vigencia activa en Ventanilla:
-                    <strong class="font-mono text-slate-900 dark:text-white">{{ $cicloPiscinaActivo['inicio_fmt'] }} → {{ $cicloPiscinaActivo['fin_fmt'] }}</strong>
-                    ({{ $cicloPiscinaActivo['dias_duracion'] }} días). Todos los paquetes de 4, 8, 12 y 16 clases vencen en esa fecha de cierre.
-                </p>
+                <strong class="text-sm font-black text-slate-900 dark:text-white">{{ $cicloPiscinaActivo['nombre'] }}</strong>
+                <span class="font-mono text-xs font-bold text-cyan-900 dark:text-cyan-200">
+                    {{ $cicloPiscinaActivo['inicio_fmt'] }} → {{ $cicloPiscinaActivo['fin_fmt'] }} ({{ $cicloPiscinaActivo['dias_duracion'] }}d)
+                </span>
             @else
-                <h3 class="text-base font-black text-slate-900 dark:text-white">Sin ciclo configurado</h3>
-                <p class="text-xs text-slate-500">Registre el ciclo de 4 semanas en el formulario inferior para activar vencimientos automáticos en Ventanilla.</p>
+                <span class="text-xs font-bold text-slate-500">Sin ciclo configurado</span>
             @endif
         </div>
 
@@ -64,10 +57,9 @@
             @csrf
             <button
                 type="submit"
-                class="px-4 py-2.5 rounded-xl text-xs font-black bg-cyan-700 hover:bg-cyan-800 text-white shadow-sm transition-colors"
-                title="Crea y activa automáticamente el siguiente ciclo (+28 días)"
+                class="px-3.5 py-2 rounded-lg text-xs font-black bg-cyan-700 hover:bg-cyan-800 text-white shadow-xs transition-colors"
             >
-                Avanzar al Siguiente Ciclo (+4 Semanas) →
+                +4 Semanas →
             </button>
         </form>
     </div>
@@ -80,18 +72,15 @@
             <input type="hidden" name="ciclo_id" :value="cicloId">
             <input type="hidden" name="activar" value="1">
 
-            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-                <div>
-                    <h4 class="text-sm font-black text-slate-900 dark:text-white" x-text="cicloId ? 'Ajustar Ciclo Seleccionado' : 'Registrar Nuevo Ciclo'"></h4>
-                    <p class="text-[11px] text-slate-400">Al guardar se activa automáticamente en Ventanilla.</p>
-                </div>
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                <h4 class="text-sm font-black text-slate-900 dark:text-white" x-text="cicloId ? 'Ajustar Ciclo' : 'Nuevo Ciclo'"></h4>
                 <button
                     type="button"
                     x-show="cicloId"
                     @click="prepararNuevoCiclo()"
                     class="text-xs font-bold text-[#FF0066] hover:underline"
                 >
-                    + Crear nuevo ciclo
+                    + Nuevo
                 </button>
             </div>
 

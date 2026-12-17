@@ -31,8 +31,12 @@ class ConfiguracionOfertaController extends Controller
     public function index(): View
     {
         $esAdmin = (bool) auth()->user()?->isAdmin();
-        $monitor = $this->horariosCuposService->obtenerMonitorHorarios(true);
-        $directorio = $this->profesoresDisciplinasService->obtenerDirectorio($esAdmin);
+        $monitor = $this->horariosCuposService->obtenerMonitorHorarios(true, false);
+        $directorio = $this->profesoresDisciplinasService->obtenerDirectorio(
+            $esAdmin,
+            $monitor['todosTurnos'],
+            $monitor['temporadaActiva']
+        );
 
         return view('pages.cajas.configuracion', array_merge($monitor, [
             'esAdmin'             => $esAdmin,

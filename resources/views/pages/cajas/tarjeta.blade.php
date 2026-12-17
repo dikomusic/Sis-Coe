@@ -1,16 +1,33 @@
-@extends('templates.erp-layout', ['title' => 'Tarjeta Física COE (8 × 12.7 cm)'])
+@extends('templates.erp-layout', ['title' => 'Tarjeta Física COE (8.9 × 5.6 cm)'])
 
 @section('content')
 <style>
-    /* Configuración exacta oficial COE: 8.0 cm × 12.7 cm (apaisado: 12.7 cm ancho × 8.0 cm alto) */
+    @font-face {
+        font-family: 'CoeCardFont';
+        src: url('{{ asset('fonts/Oswald-SemiBold.ttf') }}') format('truetype');
+        font-weight: 600;
+        font-style: normal;
+        font-display: swap;
+    }
+
+    .tarjeta-coe-font {
+        font-family: 'CoeCardFont', 'Arial Narrow', Arial, sans-serif;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.04em;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* Medida real exacta del cartón verde COE: 8.9 cm ancho × 5.6 cm alto (borde verde 0.4 cm) */
     @page {
-        size: 12.7cm 8cm;
+        size: 8.9cm 5.6cm;
         margin: 0;
     }
 
     @media print {
         html, body, main {
-            width: 12.7cm !important;
+            width: 8.9cm !important;
+            height: auto !important;
             margin: 0 !important;
             padding: 0 !important;
             background: #ffffff !important;
@@ -18,9 +35,15 @@
         .no-print, aside, header, nav {
             display: none !important;
         }
+        .tarjeta-print-root,
+        .tarjeta-print-root > div {
+            margin: 0 !important;
+            padding: 0 !important;
+            max-width: none !important;
+        }
         .tarjeta-print-sheet {
-            width: 12.7cm !important;
-            height: 8cm !important;
+            width: 8.9cm !important;
+            height: 5.6cm !important;
             margin: 0 !important;
             box-shadow: none !important;
             border-radius: 0 !important;
@@ -41,15 +64,15 @@
     x-data="{
         soloDatosCarton: true,
         caraImpresion: 'anverso',
-        offsetX: parseFloat(localStorage.getItem('siscoe_card_offset_x') || '0'),
-        offsetY: parseFloat(localStorage.getItem('siscoe_card_offset_y') || '0'),
+        offsetX: parseFloat(localStorage.getItem('siscoe_card_offset_x') ?? '-4'),
+        offsetY: parseFloat(localStorage.getItem('siscoe_card_offset_y') ?? '0.5'),
         guardarCalibracion() {
             localStorage.setItem('siscoe_card_offset_x', String(this.offsetX));
             localStorage.setItem('siscoe_card_offset_y', String(this.offsetY));
         },
         resetCalibracion() {
-            this.offsetX = 0;
-            this.offsetY = 0;
+            this.offsetX = -4;
+            this.offsetY = 0.5;
             this.guardarCalibracion();
         },
         imprimirCara(cara) {
@@ -57,7 +80,7 @@
             this.$nextTick(() => window.print());
         }
     }"
-    class="max-w-5xl mx-auto space-y-5 print:max-w-none print:space-y-0"
+    class="tarjeta-print-root max-w-5xl mx-auto space-y-5 print:max-w-none print:space-y-0"
 >
     <!-- Barra de Control e Impresión Calibrada (oculta al imprimir) -->
     <div class="no-print bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3.5">
@@ -65,10 +88,10 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                        Cartón Preimpreso 8 × 12.7 cm
+                        Cartón Preimpreso 8.9 × 5.6 cm
                     </span>
                     <span class="text-[11px] font-mono text-slate-500">
-                        Márgenes: Sup 0.9 · Inf 0.6 · Izq 0.4 · Der 0.5 · Enc/Pie 0.3 cm
+                        Borde verde: 0.4 cm · En Chrome: Márgenes Ninguno · Escala 100%
                     </span>
                 </div>
                 <h2 class="text-lg font-black text-slate-900 dark:text-white mt-1">Impresión Calibrada de Tarjeta COE</h2>
@@ -110,11 +133,11 @@
         <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
             <label class="inline-flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input type="checkbox" x-model="soloDatosCarton" class="rounded border-slate-300 text-emerald-600">
-                <span>Solo texto sobre cartulina preimpresa (oculta bordes y etiquetas al imprimir)</span>
+                <span>Solo texto sobre cartulina preimpresa</span>
             </label>
 
             <div class="flex flex-wrap items-center gap-2 text-[11px]">
-                <span class="font-bold text-slate-500">Ajuste fino impresora:</span>
+                <span class="font-bold text-slate-500">Ajuste fino:</span>
                 <label class="inline-flex items-center gap-1 bg-slate-50 dark:bg-slate-800 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
                     <span class="font-bold text-slate-500">X (mm):</span>
                     <input type="number" step="0.5" min="-15" max="15" x-model.number="offsetX" @change="guardarCalibracion()" class="w-14 border-0 bg-transparent p-0 font-mono font-bold text-slate-900 dark:text-white text-right focus:ring-0">
@@ -123,33 +146,32 @@
                     <span class="font-bold text-slate-500">Y (mm):</span>
                     <input type="number" step="0.5" min="-15" max="15" x-model.number="offsetY" @change="guardarCalibracion()" class="w-14 border-0 bg-transparent p-0 font-mono font-bold text-slate-900 dark:text-white text-right focus:ring-0">
                 </label>
-                <button type="button" x-show="offsetX !== 0 || offsetY !== 0" @click="resetCalibracion()" class="font-bold text-rose-600 hover:underline">
-                    Reset
+                <button type="button" x-show="offsetX !== -4 || offsetY !== 0.5" @click="resetCalibracion()" class="font-bold text-rose-600 hover:underline">
+                    Reset Epson
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Vista Previa + Hojas de Impresión (12.7 cm × 8.0 cm exactos) -->
+    <!-- Vista Previa + Hojas de Impresión (8.9 cm × 5.6 cm exactos) -->
     <div class="flex flex-col xl:flex-row items-center justify-center gap-8 py-4 print:block print:p-0">
         <!-- Cara 1: Anverso -->
-        <div
-            class="flex flex-col items-center print:block"
-            :class="caraImpresion === 'reverso' ? 'ocultar-en-impresion' : ''"
-        >
+        <div class="flex flex-col items-center print:block" :class="caraImpresion === 'reverso' ? 'ocultar-en-impresion' : ''">
             <span class="no-print text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Cara 1 · Anverso (12.7 × 8.0 cm)
+                Cara 1 · Anverso (8.9 × 5.6 cm)
             </span>
-            @include('organisms.cajas.card-front', ['tarjeta' => $tarjeta])
+            @include('organisms.cajas.card-front', [
+                'tarjeta' => $tarjeta,
+                'barcodeSvg' => $barcodeSvg ?? '',
+                'codigoBarras' => $codigoBarras ?? '',
+                'disciplinaCorta' => $disciplinaCorta ?? '',
+            ])
         </div>
 
         <!-- Cara 2: Reverso -->
-        <div
-            class="flex flex-col items-center print:block"
-            :class="caraImpresion === 'anverso' ? 'ocultar-en-impresion' : ''"
-        >
+        <div class="flex flex-col items-center print:block" :class="caraImpresion === 'anverso' ? 'ocultar-en-impresion' : ''">
             <span class="no-print text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                Cara 2 · Reverso · Casillas 1–31 (12.7 × 8.0 cm)
+                Cara 2 · Reverso · Casillas 1–31 (8.9 × 5.6 cm)
             </span>
             @include('organisms.cajas.card-back', ['tarjeta' => $tarjeta, 'qrSvg' => $qrSvg])
         </div>

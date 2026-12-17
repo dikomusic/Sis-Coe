@@ -29,11 +29,27 @@ window.horariosVisualApp = function (cfg) {
         filtroDisciplina: 'TODAS',
         filtroEstado: 'TODOS',
 
-        // Modal Nómina (Solo lectura + Imprimir)
+        // Modal Nómina (Solo lectura + Imprimir, carga bajo demanda AJAX)
         modalAlumnos: false,
+        cargandoNomina: false,
+        nominaCache: {},
         turnoSeleccionado: null,
         subfiltroModal: 'ACTIVOS',
         busquedaAlumnoModal: '',
+
+        // Modal Compartir PNG por WhatsApp
+        modalCompartir: false,
+        shareFeedback: '',
+        shareFeedbackTipo: 'ok',
+        shareCfg: {
+            disciplina: 'PISCINA_COMPLETA',
+            titulo: (cfg.temporadaActiva === 'VACACIONES') ? 'HORARIO VACACIONAL' : 'HORARIO NORMAL',
+            mostrarCupos: true,
+            mostrarProfesor: true,
+            mostrarTarifas: true,
+            ocultarAgotados: false,
+            telefono: '',
+        },
 
         cambiarVistaTurnos(nuevaVista) {
             this.vistaTurnos = nuevaVista;
@@ -231,13 +247,209 @@ window.horariosVisualApp = function (cfg) {
             this.filtroDisciplina = 'TODAS';
             this.filtroEstado = 'TODOS';
             this.soloErroresMapa = false;
+            const url = new URL(window.location);
+            if (url.searchParams.has('buscar')) {
+                url.searchParams.delete('buscar');
+                window.history.replaceState({}, '', url);
+            }
         },
 
-        abrirListaAlumnos(turno) {
+        get disciplinasParaCompartir() {
+            const set = new Set();
+            for (const t of this.todos) {
+                if (t.disciplina_nombre) set.add(t.disciplina_nombre);
+            }
+            return Array.from(set).sort();
+        },
+
+        abrirModalCompartir() {
+            this.shareFeedback = '';
+            this.shareCfg.titulo = (cfg.temporadaActiva === 'VACACIONES') ? 'HORARIO VACACIONAL' : 'HORARIO NORMAL';
+            if (this.filtroDisciplina && this.filtroDisciplina !== 'TODAS') {
+                this.shareCfg.disciplina = this.filtroDisciplina;
+            } else {
+                const hayPiscina = this.todos.some(t => /NATACION|PISCINA/i.test(t.disciplina_nombre || ''));
+                this.shareCfg.disciplina = hayPiscina ? 'PISCINA_COMPLETA' : (this.disciplinasParaCompartir[0] || '');
+            }
+            this.modalCompartir = true;
+            this.$nextTick(() => this.actualizarPreviewShare());
+        },
+
+        obtenerDatosShareActual() {
+            const disc = this.shareCfg.disciplina;
+            const esPiscinaCompleta = disc === 'PISCINA_COMPLETA';
+            const disciplinasObjetivo = esPiscinaCompleta
+                ? ['NATACION', 'NATACION NIÑOS', 'PISCINA LIBRE']
+                : [disc];
+
+            let turnos = this.todos.filter(t => {
+                const nombre = (t.disciplina_nombre || '').toUpperCase();
+                if (esPiscinaCompleta) {
+                    return nombre.includes('NATACION') || nombre.includes('PISCINA');
+                }
+                return nombre === (disc || '').toUpperCase();
+            });
+
+            if (this.shareCfg.ocultarAgotados) {
+                turnos = turnos.filter(t => t.es_acceso_libre || (t.estado !== 'LLENO' && Number(t.cupos_libres) > 0));
+            }
+
+            const tarifasMapa = cfg.tarifasPorDisciplina || {};
+            const tarifasGrupos = [];
+            for (const d of disciplinasObjetivo) {
+                const key = (d || '').toUpperCase();
+                if (tarifasMapa[key] && tarifasMapa[key].length > 0) {
+                    tarifasGrupos.push({ disciplina: key, items: tarifasMapa[key] });
+                }
+            }
+
+            const esDisciplinaPiscina = esPiscinaCompleta || /NATACION|PISCINA/i.test(disc || '');
+            const cicloTexto = (esDisciplinaPiscina && cfg.cicloPiscinaActivo)
+                ? `Ciclo 4 sem.: ${cfg.cicloPiscinaActivo.inicio_fmt} → ${cfg.cicloPiscinaActivo.fin_fmt}`
+                : '';
+
+            return {
+                titulo: this.shareCfg.titulo || 'HORARIO OFICIAL',
+                subtitulo: esPiscinaCompleta ? 'PISCINA COE · NATACIÓN Y PISCINA LIBRE' : (disc || 'DISCIPLINAS COE'),
+                turnos,
+                tarifasGrupos,
+                cicloTexto,
+                esModoAgrupado: esPiscinaCompleta,
+                mostrarCupos: this.shareCfg.mostrarCupos,
+                mostrarProfesor: this.shareCfg.mostrarProfesor,
+                mostrarTarifas: this.shareCfg.mostrarTarifas,
+                logoUrl: cfg.logoUrl || '',
+            };
+        },
+
+        actualizarPreviewShare() {
+            if (!window.renderHorarioPngCanvas || !this.$refs.canvasHorarioShare) return;
+            window.renderHorarioPngCanvas(this.$refs.canvasHorarioShare, this.obtenerDatosShareActual());
+        },
+
+        obtenerBlobPng() {
+            return new Promise((resolve) => {
+                const canvas = this.$refs.canvasHorarioShare;
+                if (!canvas) return resolve(null);
+                canvas.toBlob((blob) => resolve(blob), 'image/png', 1.0);
+            });
+        },
+
+        nombreArchivoPng() {
+            const tit = (this.shareCfg.titulo || 'HORARIO').replace(/[^A-Z0-9]+/gi, '_').replace(/^_|_$/g, '');
+            const disc = (this.shareCfg.disciplina || 'COE').replace(/[^A-Z0-9]+/gi, '_').replace(/^_|_$/g, '');
+            const fecha = new Date().toISOString().slice(0, 10);
+            return `${tit}_${disc}_${fecha}.png`;
+        },
+
+        mostrarMensajeShare(msg, tipo = 'ok') {
+            this.shareFeedback = msg;
+            this.shareFeedbackTipo = tipo;
+        },
+
+        async copiarImagenPng() {
+            const blob = await this.obtenerBlobPng();
+            if (!blob) return;
+            try {
+                if (navigator.clipboard && window.ClipboardItem) {
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                    this.mostrarMensajeShare('Imagen PNG copiada. Presiona Ctrl + V en WhatsApp para enviarla.', 'ok');
+                    return true;
+                }
+            } catch (e) {
+                // Fallback a descarga directa si el navegador restringe ClipboardItem
+            }
+            this.descargarImagenPng();
+            this.mostrarMensajeShare('Tu navegador no permitió copiar directo; se descargó el PNG listo para adjuntar.', 'ok');
+            return false;
+        },
+
+        async descargarImagenPng() {
+            const blob = await this.obtenerBlobPng();
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = this.nombreArchivoPng();
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            this.mostrarMensajeShare('Imagen PNG descargada correctamente.', 'ok');
+        },
+
+        async enviarPorWhatsapp() {
+            const datos = this.obtenerDatosShareActual();
+            const blob = await this.obtenerBlobPng();
+            const texto = `*CÍRCULO DE OFICIALES DEL EJÉRCITO (COE)*\n📅 *${datos.titulo}*\n🏅 *${datos.subtitulo}*${datos.cicloTexto ? `\n🗓️ ${datos.cicloTexto}` : ''}\n\nTe enviamos la imagen actualizada con horarios y cupos disponibles.`;
+
+            // En celulares/tablets con Web Share API para archivos: adjunta el PNG directamente
+            if (blob && navigator.canShare) {
+                try {
+                    const archivo = new File([blob], this.nombreArchivoPng(), { type: 'image/png' });
+                    if (navigator.canShare({ files: [archivo] })) {
+                        await navigator.share({ files: [archivo], title: datos.titulo, text: texto });
+                        this.mostrarMensajeShare('Imagen compartida desde el dispositivo.', 'ok');
+                        return;
+                    }
+                } catch (e) {
+                    // Usuario canceló share nativo o navegador no lo permitió; continúa a WhatsApp Web
+                }
+            }
+
+            // En PC: copia la imagen al portapapeles y abre WhatsApp con el mensaje listo
+            const copiado = await this.copiarImagenPng();
+            const telLimpio = (this.shareCfg.telefono || '').replace(/\D+/g, '');
+            const numeroConCodigo = telLimpio
+                ? (telLimpio.startsWith('591') ? telLimpio : '591' + telLimpio)
+                : '';
+            const urlWa = numeroConCodigo
+                ? `https://wa.me/${numeroConCodigo}?text=${encodeURIComponent(texto)}`
+                : `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+
+            window.open(urlWa, '_blank', 'noopener');
+            if (copiado) {
+                this.mostrarMensajeShare('WhatsApp abierto + imagen copiada. Solo presiona Ctrl + V y Enter.', 'ok');
+            }
+        },
+
+        async abrirListaAlumnos(turno) {
             this.turnoSeleccionado = turno;
             this.subfiltroModal = turno.total_activos > 0 ? 'ACTIVOS' : 'TODOS';
             this.busquedaAlumnoModal = '';
             this.modalAlumnos = true;
+
+            if (Array.isArray(turno.alumnos)) {
+                this.cargandoNomina = false;
+                return;
+            }
+            if (this.nominaCache[turno.id]) {
+                turno.alumnos = this.nominaCache[turno.id];
+                this.cargandoNomina = false;
+                return;
+            }
+
+            this.cargandoNomina = true;
+            try {
+                const resp = await fetch(`${cfg.nominaBase}/${turno.id}/nomina`, {
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    const lista = Array.isArray(data.alumnos) ? data.alumnos : [];
+                    this.nominaCache[turno.id] = lista;
+                    turno.alumnos = lista;
+                    turno.total_activos = data.total_activos ?? turno.total_activos;
+                    turno.total_ex_alumnos = data.total_ex_alumnos ?? turno.total_ex_alumnos;
+                    turno.total_historico_personas = data.total_historico_personas ?? turno.total_historico_personas;
+                } else {
+                    turno.alumnos = [];
+                }
+            } catch (e) {
+                turno.alumnos = [];
+            } finally {
+                this.cargandoNomina = false;
+            }
         },
 
         imprimirNominaProfesor() {

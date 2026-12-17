@@ -195,13 +195,25 @@ class CajasFlujoOperativoTest extends TestCase
             ->assertJsonPath('data.tipo_comprobante', 'FACTURA_EXTERNA')
             ->assertJsonPath('data.total_cobrado', 120);
 
-        // Verificar vista de tarjeta física calibrada a 8 × 12.7 cm
+        // Verificar vista de tarjeta física calibrada a 8.9 × 5.6 cm con coordenadas milimétricas y código de barras
         $tarjetaId = $res->json('data.tarjetas.0.tarjeta_id');
         $this->actingAs($cajero)
             ->get(route('cajas.tarjeta', $tarjetaId))
             ->assertOk()
-            ->assertSee('12.7cm')
-            ->assertSee('8 × 12.7 cm');
+            ->assertSee('8.9cm 5.6cm')
+            ->assertSee('8.9 × 5.6 cm')
+            ->assertSee('left: 7.0cm; bottom: 3.8cm;')
+            ->assertSee('right: 0.7cm; bottom: 4.3cm;')
+            ->assertSee('left: 5.25cm; bottom: 0.65cm;')
+            ->assertSee('left: 4.0cm; bottom: 4.4cm;')
+            ->assertSee('left: 4.5cm; bottom: 3.65cm;')
+            ->assertSee('left: 5.75cm; bottom: 3.65cm;')
+            ->assertSee('left: 7.0cm; bottom: 3.65cm;')
+            ->assertSee('left: 2.5cm; bottom: 2.9cm;')
+            ->assertSee('left: 1.5cm; bottom: 2.2cm; width: 2.4cm; max-width: 2.4cm;')
+            ->assertSee('left: 5.0cm; bottom: 2.2cm; width: 3.2cm; max-width: 3.2cm;')
+            ->assertSee('NATACION G')
+            ->assertSee('<svg', false);
 
         $comprobanteId = $res->json('data.comprobante_id');
         $this->assertEquals($cupoInicial + 1, $horario->inscripcionesActivas()->count());
@@ -1034,12 +1046,17 @@ class CajasFlujoOperativoTest extends TestCase
     {
         $cajero = $this->obtenerUsuarioPorRol('CAJERO');
 
-        // 1. Horarios y Cupos es SOLO VISUALIZACIÓN (sin + Nuevo Turno ni +Cobrar en tarjetas)
+        // 1. Horarios y Cupos es SOLO VISUALIZACIÓN (sin + Nuevo Turno ni +Cobrar) e incluye Generador PNG para WhatsApp
         $this->actingAs($cajero)
             ->get(route('cajas.horarios'))
             ->assertOk()
+            ->assertViewHas('tarifasPorDisciplina', fn($t) => is_array($t) && !empty($t))
             ->assertSee('Mapa Horario')
             ->assertSee('Imprimir Nómina')
+            ->assertSee('Compartir PNG')
+            ->assertSee('HORARIO VACACIONAL')
+            ->assertSee('Copiar Imagen y Abrir WhatsApp')
+            ->assertSee('js/cajas/horarios-share-canvas.js')
             ->assertSee('js/cajas/horarios.js')
             ->assertDontSee('+ Nuevo Turno')
             ->assertDontSee('+Cobrar');
@@ -1069,5 +1086,18 @@ class CajasFlujoOperativoTest extends TestCase
             ->assertSessionHas('error');
 
         $this->assertEquals($totalAntes, Instructor::count());
+
+        // 4. Endpoint AJAX de Nómina bajo demanda + JS modulares de Dashboard y Reprogramaciones + /usuarios
+        $turnoActivo = HorarioCurso::where('activo', true)->firstOrFail();
+        $this->actingAs($cajero)
+            ->getJson(route('cajas.api.nominaTurno', $turnoActivo->id))
+            ->assertOk()
+            ->assertJsonStructure(['horario_id', 'alumnos', 'total_activos', 'total_ex_alumnos', 'total_historico_personas']);
+
+        $this->actingAs($cajero)->get(route('cajas.index'))->assertOk()->assertSee('js/cajas/dashboard.js');
+        $this->actingAs($cajero)->get(route('cajas.reprogramaciones'))->assertOk()->assertSee('js/cajas/reprogramaciones.js');
+
+        $admin = $this->obtenerUsuarioPorRol('ADMIN');
+        $this->actingAs($admin)->get(route('usuarios.index'))->assertOk();
     }
 }

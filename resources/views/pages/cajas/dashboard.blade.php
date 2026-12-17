@@ -2,7 +2,7 @@
 
 @section('content')
 <div 
-    x-data="dashboardCajaApp()" 
+    x-data="dashboardCajaApp(window.__DASHBOARD_CAJA_CFG__)" 
     @keydown.window.f2.prevent="enfocarBuscador()"
     class="max-w-7xl mx-auto space-y-4"
 >
@@ -92,6 +92,7 @@
                         <input type="text" x-model="nuevoParticular.telefono" placeholder="Opcional" class="block w-full rounded-lg border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-xs font-bold py-2 px-3">
                     </div>
                 </div>
+                <div x-show="errorParticular" x-cloak class="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700" x-text="errorParticular"></div>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
@@ -111,126 +112,12 @@
 
 @push('scripts')
 <script>
-function dashboardCajaApp() {
-    return {
-        criterioBusqueda: '',
-        buscando: false,
-        resultados: [],
-        sinResultados: false,
-
-        abrirModalParticular: false,
-        guardandoParticular: false,
-        nuevoParticular: {
-            nombres: '',
-            apellidos: '',
-            ci: '',
-            expedido: 'LP',
-            telefono: '',
-            email: ''
-        },
-
-        enfocarBuscador() {
-            this.$nextTick(() => {
-                if (this.$refs.inputBuscador) this.$refs.inputBuscador.focus();
-            });
-        },
-
-        limpiarBusqueda() {
-            this.criterioBusqueda = '';
-            this.resultados = [];
-            this.sinResultados = false;
-            this.enfocarBuscador();
-        },
-
-        async ejecutarBusqueda() {
-            const q = this.criterioBusqueda.trim();
-            this.sinResultados = false;
-            if (q.length < 2) {
-                this.resultados = [];
-                return;
-            }
-
-            this.buscando = true;
-            try {
-                const res = await fetch(`{{ route('cajas.api.buscarPersona') }}?q=${encodeURIComponent(q)}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    this.resultados = Array.isArray(data) ? data : [];
-                    this.sinResultados = this.resultados.length === 0;
-                }
-            } catch (e) {
-                console.error('Error al buscar cliente:', e);
-            } finally {
-                this.buscando = false;
-            }
-        },
-
-        abrirModalNuevoParticular() {
-            const q = this.criterioBusqueda.trim();
-            this.nuevoParticular = {
-                nombres: '',
-                apellidos: '',
-                ci: '',
-                expedido: 'LP',
-                telefono: '',
-                email: ''
-            };
-            if (q.length > 0) {
-                if (/^\d+/.test(q)) {
-                    this.nuevoParticular.ci = q;
-                } else {
-                    const partes = q.split(/\s+/);
-                    this.nuevoParticular.nombres = partes[0] || '';
-                    this.nuevoParticular.apellidos = partes.slice(1).join(' ');
-                }
-            }
-            this.abrirModalParticular = true;
-            this.$nextTick(() => {
-                if (this.$refs.inputNuevoNombre) this.$refs.inputNuevoNombre.focus();
-            });
-        },
-
-        async guardarNuevoParticular() {
-            if (!this.nuevoParticular.nombres.trim() || !this.nuevoParticular.apellidos.trim()) {
-                alert('Complete Nombres y Apellidos.');
-                return;
-            }
-
-            this.guardandoParticular = true;
-            try {
-                const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-                const payload = {
-                    ...this.nuevoParticular,
-                    nombres: this.nuevoParticular.nombres.trim().toUpperCase(),
-                    apellidos: this.nuevoParticular.apellidos.trim().toUpperCase(),
-                    ci: this.nuevoParticular.ci ? this.nuevoParticular.ci.trim().toUpperCase() : null,
-                };
-                const res = await fetch('{{ route("cajas.api.registrarParticular") }}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': token,
-                        'Accept': 'application/json'
-                    },
-                    body: JSON.stringify(payload)
-                });
-
-                const data = await res.json();
-                if (res.ok && data.success && data.persona) {
-                    window.location.href = `{{ route('cajas.ventanilla') }}?persona_id=${data.persona.id}`;
-                } else {
-                    const firstErr = data.errors ? Object.values(data.errors).flat()[0] : null;
-                    alert(firstErr || data.message || 'No se pudo registrar el particular.');
-                }
-            } catch (e) {
-                console.error('Error al registrar particular:', e);
-                alert('Error de conexión con el servidor.');
-            } finally {
-                this.guardandoParticular = false;
-            }
-        }
+    window.__DASHBOARD_CAJA_CFG__ = {
+        buscarPersonaUrl: @js(route('cajas.api.buscarPersona')),
+        registrarParticularUrl: @js(route('cajas.api.registrarParticular')),
+        ventanillaUrl: @js(route('cajas.ventanilla')),
     };
-}
 </script>
+<script src="{{ asset('js/cajas/dashboard.js') }}"></script>
 @endpush
 @endsection

@@ -47,6 +47,23 @@
                     </div>
                 </div>
 
+                <!-- Alertas del turno (solo si existen) -->
+                <template x-if="turnoSeleccionado.tiene_error && (turnoSeleccionado.alertas || []).length > 0">
+                    <div class="space-y-1">
+                        <template x-for="al in turnoSeleccionado.alertas" :key="'mod-al-' + al.tipo">
+                            <div
+                                class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold"
+                                :class="al.nivel === 'error'
+                                    ? 'bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-900'
+                                    : 'bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-900'"
+                            >
+                                <strong class="uppercase" x-text="'⚠ ' + al.etiqueta + ': '"></strong>
+                                <span x-text="al.detalle"></span>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
                 <!-- Mini barra de ocupación del turno -->
                 <template x-if="!turnoSeleccionado.es_acceso_libre">
                     <div class="flex items-center gap-3 text-[11px]">
@@ -86,7 +103,7 @@
                 </div>
 
                 <input
-                    x-show="turnoSeleccionado.alumnos.length > 4"
+                    x-show="(turnoSeleccionado.alumnos || []).length > 4"
                     type="text"
                     x-model="busquedaAlumnoModal"
                     placeholder="Filtrar alumno..."
@@ -97,7 +114,13 @@
 
         <!-- Lista de Alumnos -->
         <div class="overflow-y-auto flex-1 divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
-            <template x-if="turnoSeleccionado && alumnosFiltradosEnModal.length === 0">
+            <template x-if="cargandoNomina">
+                <div class="py-8 text-center text-xs font-semibold text-slate-400">
+                    Cargando nómina del turno...
+                </div>
+            </template>
+
+            <template x-if="!cargandoNomina && turnoSeleccionado && alumnosFiltradosEnModal.length === 0">
                 <div class="py-8 text-center text-xs text-slate-400">
                     No hay alumnos registrados en esta pestaña.
                 </div>

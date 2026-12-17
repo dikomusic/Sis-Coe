@@ -74,10 +74,13 @@
                                 </div>
                             </td>
 
-                            <!-- CI / Celular -->
-                            <td class="py-2.5 px-3 text-[11px]">
-                                <div class="font-mono font-semibold text-slate-700 dark:text-slate-200" x-text="prof.ci_completo"></div>
-                                <div class="text-[10px] text-slate-400 font-mono" x-text="prof.telf_cel ? ('Cel: ' + prof.telf_cel) : 'Sin celular'"></div>
+                            <!-- CI / Celular (sin texto repetitivo cuando están vacíos) -->
+                            <td class="py-2.5 px-3 text-[11px] font-mono">
+                                <template x-if="!prof.ci && !prof.telf_cel">
+                                    <span class="text-slate-300 dark:text-slate-600">—</span>
+                                </template>
+                                <div x-show="prof.ci" class="font-semibold text-slate-700 dark:text-slate-200" x-text="prof.ci_completo"></div>
+                                <div x-show="prof.telf_cel" class="text-[10px] text-slate-500" x-text="prof.telf_cel"></div>
                             </td>
 
                             <!-- Carga Operativa -->
@@ -148,18 +151,13 @@
                         <tr x-show="profExpandido[prof.id] && prof.horarios.length > 0" x-cloak class="bg-slate-50/70 dark:bg-slate-950/40">
                             <td colspan="6" class="px-4 py-3">
                                 <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-                                    <div class="px-3 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                                        <span class="text-[11px] font-black uppercase text-slate-600 dark:text-slate-300">
-                                            Turnos asignados a <span class="text-slate-900 dark:text-white" x-text="prof.nombre_completo"></span>
-                                        </span>
-                                        <div class="flex items-center gap-3">
-                                            <a
-                                                :href="urlMapaProfesor(prof.nombre_completo)"
-                                                class="text-[11px] font-bold text-[#FF0066] hover:underline"
-                                            >
-                                                Ver en Mapa Horario →
-                                            </a>
-                                        </div>
+                                    <div class="px-3 py-1.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-end">
+                                        <a
+                                            :href="urlMapaProfesor(prof.nombre_completo)"
+                                            class="text-[11px] font-bold text-[#FF0066] hover:underline"
+                                        >
+                                            Ver en Mapa →
+                                        </a>
                                     </div>
 
                                     <div class="divide-y divide-slate-100 dark:divide-slate-800">

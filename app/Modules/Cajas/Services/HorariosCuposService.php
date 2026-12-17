@@ -15,9 +15,10 @@ class HorariosCuposService
 {
     /**
      * Obtiene toda la información operativa de Horarios y Cupos para Cajero y Admin.
-     * Excluye inscripciones y comprobantes ANULADOS del aforo y totales.
+     * Calcula aforos en 1 consulta agregada SQL (sin hidratar todo el historial de inscripciones);
+     * la nómina detallada de alumnos de un turno se consulta bajo demanda vía obtenerNominaTurno().
      */
-    public function obtenerMonitorHorarios(bool $incluirPausados = false): array
+    public function obtenerMonitorHorarios(bool $incluirPausados = false, bool $incluirTarifas = false): array
     {
         $temporadaActiva = HorarioCurso::where('activo', true)->value('temporada') ?? 'REGULAR';
         $hoy = now()->toDateString();
@@ -36,17 +37,13 @@ class HorariosCuposService
                     'nivel:id,nombre',
                     'diasSemanaRel:id,horario_curso_id,dia_semana',
                     'instructores.persona:id,nombres,paterno,materno',
-                    'inscripciones' => function ($iq) {
-                        $iq->where('estado', '!=', 'ANULADA')
-                            ->with([
-                                'persona:id,nombres,paterno,materno,ci,tipo_persona,telf_cel',
-                                'tarjeta:id,inscripcion_id,codigo_tarjeta,estado',
-                                'pago.comprobante:id,numero_factura,estado,tipo_comprobante',
-                            ]);
-                    },
                 ])->orderBy('hora_inicio');
             }])
             ->get();
+
+        // 1 sola consulta agregada para obtener aforo activo e histórico de todos los turnos cargados
+        $horarioIds = $disciplinas->flatMap(fn($d) => $d->horariosCursos->pluck('id'))->values()->all();
+        $conteosPorHorario = $this->obtenerConteosAlumnosPorHorarios($horarioIds, $hoy);
 
         $todosTurnos = [];
         $ambientesPresentes = [];
@@ -82,53 +79,10 @@ class HorariosCuposService
                     $diasCodigos = $this->parsearDiasSemana($diasResumen);
                 }
 
-                // Filtrar inscripciones cuyo comprobante no esté ANULADO
-                $inscripcionesValidas = $h->inscripciones->filter(function ($ins) {
-                    return $ins->persona !== null
-                        && $ins->estado !== 'ANULADA'
-                        && !($ins->pago?->comprobante?->estaAnulado() ?? false);
-                });
-
-                $alumnosInscritos = $inscripcionesValidas
-                    ->groupBy('persona_id')
-                    ->map(function ($grupo) use ($hoy) {
-                        $ultimaIns = $grupo->sortByDesc('id')->first();
-                        $persona = $ultimaIns->persona;
-                        $totalPagadoPersona = (float) $grupo->sum(fn($i) => (float) ($i->pago?->importe_final ?? 0));
-
-                        $inscripcionActiva = $grupo->first(function ($i) use ($hoy) {
-                            if ($i->estado !== 'ACTIVA') return false;
-                            if (!$i->fecha_fin) return true;
-                            return substr((string) $i->fecha_fin, 0, 10) >= $hoy;
-                        });
-                        $tieneActiva = $inscripcionActiva !== null;
-                        $refIns = $inscripcionActiva ?? $ultimaIns;
-
-                        return [
-                            'id'                  => $persona->id,
-                            'persona_id'          => $persona->id,
-                            'nombre'              => $persona->nombre_completo ?? 'SIN NOMBRE',
-                            'ci'                  => $persona->ci_completo ?? 'S/CI',
-                            'tipo_persona'        => strtoupper((string) ($persona->tipo_persona ?? 'PARTICULAR')),
-                            'telefono'            => $persona->telf_cel,
-                            'es_activo'           => $tieneActiva,
-                            'total_inscripciones' => $grupo->count(),
-                            'total_pagado'        => $totalPagadoPersona,
-                            'factura'             => $refIns->pago?->comprobante?->numero_factura ?? 'REC-S/N',
-                            'monto'               => (float) ($refIns->pago?->importe_final ?? 0),
-                            'tarjeta_codigo'      => $refIns->tarjeta?->codigo_tarjeta,
-                            'tarjeta_id'          => $refIns->tarjeta?->id,
-                            'vence'               => $refIns->fecha_fin ? date('d/m/Y', strtotime((string) $refIns->fecha_fin)) : null,
-                            'estado'              => $tieneActiva ? 'ACTIVA' : $refIns->estado,
-                        ];
-                    })
-                    ->values()
-                    ->sortBy(fn($a) => ($a['es_activo'] ? '0_' : '1_') . $a['nombre'])
-                    ->values()
-                    ->all();
-
-                $alumnosActivosCount = count(array_filter($alumnosInscritos, fn($a) => $a['es_activo']));
-                $totalExAlumnosCount = count($alumnosInscritos) - $alumnosActivosCount;
+                $conteo = $conteosPorHorario[$h->id] ?? ['activos' => 0, 'historico' => 0];
+                $alumnosActivosCount = (int) $conteo['activos'];
+                $totalHistoricoCount = (int) $conteo['historico'];
+                $totalExAlumnosCount = max(0, $totalHistoricoCount - $alumnosActivosCount);
 
                 $disponibles = $esAccesoLibre ? 999 : max(0, $cupoMax - $alumnosActivosCount);
                 $pct = ($esAccesoLibre || $cupoMax <= 0) ? 0 : min(100, (int) round(($alumnosActivosCount / $cupoMax) * 100));
@@ -167,7 +121,7 @@ class HorariosCuposService
                     'cupos_libres'             => $disponibles,
                     'total_activos'            => $alumnosActivosCount,
                     'total_ex_alumnos'         => $totalExAlumnosCount,
-                    'total_historico_personas' => count($alumnosInscritos),
+                    'total_historico_personas' => $totalHistoricoCount,
                     'porcentaje'               => $pct,
                     'estado'                   => $estadoCupo,
                     'activo'                   => (bool) $h->activo,
@@ -176,7 +130,7 @@ class HorariosCuposService
                     'alertas_por_dia'          => [],
                     'tiene_error'              => false,
                     'nivel_alerta'             => null,
-                    'alumnos'                  => $alumnosInscritos,
+                    'alumnos'                  => null,
                 ];
             }
         }
@@ -199,30 +153,207 @@ class HorariosCuposService
         $resumen = [
             'total_turnos'    => count(array_filter($todosTurnos, fn($t) => $t['activo'])),
             'turnos_pausados' => count(array_filter($todosTurnos, fn($t) => !$t['activo'])),
-            'activos_totales' => array_sum(array_column($todosTurnos, 'total_activos')),
+            'activos_totales' => array_sum(array_map(fn($t) => $t['activo'] ? $t['total_activos'] : 0, $todosTurnos)),
             'turnos_llenos'   => count(array_filter($todosTurnos, fn($t) => $t['activo'] && $t['estado'] === 'LLENO')),
             'turnos_criticos' => count(array_filter($todosTurnos, fn($t) => $t['activo'] && $t['estado'] === 'CRITICO')),
             'total_alertas'   => $alertasMapa['total_turnos_con_alerta'],
         ];
 
-        return [
-            'temporadaActiva'  => $temporadaActiva,
-            'disciplinas'      => $disciplinas,
-            'todosTurnos'      => $todosTurnos,
-            'ambientesFiltro'  => array_keys($ambientesPresentes),
-            'horasDisponibles' => array_keys($horasDisponibles),
-            'resumen'          => $resumen,
-            'alertasMapa'      => $alertasMapa,
-            'catalogosAdmin'   => [
-                'ambientes'    => Ambiente::where('activo', true)->orderBy('nombre')->get(['id', 'nombre']),
-                'niveles'      => Nivel::orderBy('nombre')->get(['id', 'nombre']),
+        $catalogosAdmin = null;
+        if ($incluirPausados) {
+            $baseCat = Cache::remember('cajas_catalogos_ambientes_niveles', 600, function () {
+                return [
+                    'ambientes' => Ambiente::where('activo', true)->orderBy('nombre')->get(['id', 'nombre']),
+                    'niveles'   => Nivel::orderBy('nombre')->get(['id', 'nombre']),
+                ];
+            });
+
+            $catalogosAdmin = [
+                'ambientes'    => $baseCat['ambientes'],
+                'niveles'      => $baseCat['niveles'],
                 'instructores' => Instructor::where('estado', 'ACTIVO')
                     ->with('persona:id,nombres,paterno,materno')
                     ->get()
                     ->sortBy(fn($i) => $i->persona?->nombre_completo ?? '')
                     ->values(),
-            ],
+            ];
+        }
+
+        return [
+            'temporadaActiva'      => $temporadaActiva,
+            'disciplinas'          => $disciplinas,
+            'todosTurnos'          => $todosTurnos,
+            'ambientesFiltro'      => array_keys($ambientesPresentes),
+            'horasDisponibles'     => array_keys($horasDisponibles),
+            'resumen'              => $resumen,
+            'alertasMapa'          => $alertasMapa,
+            'tarifasPorDisciplina' => $incluirTarifas ? $this->obtenerTarifasResumenPorDisciplina() : [],
+            'catalogosAdmin'       => $catalogosAdmin,
         ];
+    }
+
+    /**
+     * Calcula en 1 sola consulta SQL los alumnos activos e históricos por horario_curso_id.
+     */
+    protected function obtenerConteosAlumnosPorHorarios(array $horarioIds, string $hoy): array
+    {
+        if (empty($horarioIds)) {
+            return [];
+        }
+
+        $filas = DB::table('inscripciones as i')
+            ->leftJoin('comprobante_detalles as cd', function ($join) {
+                $join->on('cd.inscripcion_id', '=', 'i.id')
+                    ->where(function ($jq) {
+                        $jq->whereNull('cd.tipo_beneficio')
+                            ->orWhere('cd.tipo_beneficio', '!=', 'REPOSICION_TARJETA');
+                    });
+            })
+            ->leftJoin('comprobantes_pago as cp', 'cp.id', '=', 'cd.comprobante_id')
+            ->whereIn('i.horario_curso_id', $horarioIds)
+            ->whereNotNull('i.persona_id')
+            ->where('i.estado', '!=', 'ANULADA')
+            ->where(function ($q) {
+                $q->whereNull('cp.id')->orWhere('cp.estado', '!=', 'ANULADO');
+            })
+            ->groupBy('i.horario_curso_id')
+            ->selectRaw(
+                "i.horario_curso_id,
+                 COUNT(DISTINCT CASE WHEN i.estado = 'ACTIVA' AND (i.fecha_fin IS NULL OR i.fecha_fin >= ?) THEN i.persona_id ELSE NULL END) AS activos,
+                 COUNT(DISTINCT i.persona_id) AS historico",
+                [$hoy]
+            )
+            ->get();
+
+        $mapa = [];
+        foreach ($filas as $f) {
+            $mapa[(int) $f->horario_curso_id] = [
+                'activos'   => (int) $f->activos,
+                'historico' => (int) $f->historico,
+            ];
+        }
+
+        return $mapa;
+    }
+
+    /**
+     * Carga la nómina detallada de alumnos de un turno específico bajo demanda (AJAX).
+     */
+    public function obtenerNominaTurno(int $horarioId): array
+    {
+        $hoy = now()->toDateString();
+        $horario = HorarioCurso::with([
+            'inscripciones' => function ($iq) {
+                $iq->where('estado', '!=', 'ANULADA')
+                    ->with([
+                        'persona:id,nombres,paterno,materno,ci,tipo_persona,telf_cel',
+                        'tarjeta:id,inscripcion_id,codigo_tarjeta,estado',
+                        'pago.comprobante:id,numero_factura,estado,tipo_comprobante',
+                    ]);
+            },
+        ])->findOrFail($horarioId);
+
+        $inscripcionesValidas = $horario->inscripciones->filter(function ($ins) {
+            return $ins->persona !== null
+                && $ins->estado !== 'ANULADA'
+                && !($ins->pago?->comprobante?->estaAnulado() ?? false);
+        });
+
+        $alumnos = $inscripcionesValidas
+            ->groupBy('persona_id')
+            ->map(function ($grupo) use ($hoy) {
+                $ultimaIns = $grupo->sortByDesc('id')->first();
+                $persona = $ultimaIns->persona;
+                $totalPagadoPersona = (float) $grupo->sum(fn($i) => (float) ($i->pago?->importe_final ?? 0));
+
+                $inscripcionActiva = $grupo->first(function ($i) use ($hoy) {
+                    if ($i->estado !== 'ACTIVA') return false;
+                    if (!$i->fecha_fin) return true;
+                    return substr((string) $i->fecha_fin, 0, 10) >= $hoy;
+                });
+                $tieneActiva = $inscripcionActiva !== null;
+                $refIns = $inscripcionActiva ?? $ultimaIns;
+
+                return [
+                    'id'                  => $persona->id,
+                    'persona_id'          => $persona->id,
+                    'nombre'              => $persona->nombre_completo ?? 'SIN NOMBRE',
+                    'ci'                  => $persona->ci_completo ?? 'S/CI',
+                    'tipo_persona'        => strtoupper((string) ($persona->tipo_persona ?? 'PARTICULAR')),
+                    'telefono'            => $persona->telf_cel,
+                    'es_activo'           => $tieneActiva,
+                    'total_inscripciones' => $grupo->count(),
+                    'total_pagado'        => $totalPagadoPersona,
+                    'factura'             => $refIns->pago?->comprobante?->numero_factura ?? 'REC-S/N',
+                    'monto'               => (float) ($refIns->pago?->importe_final ?? 0),
+                    'tarjeta_codigo'      => $refIns->tarjeta?->codigo_tarjeta,
+                    'tarjeta_id'          => $refIns->tarjeta?->id,
+                    'vence'               => $refIns->fecha_fin ? date('d/m/Y', strtotime((string) $refIns->fecha_fin)) : null,
+                    'estado'              => $tieneActiva ? 'ACTIVA' : $refIns->estado,
+                ];
+            })
+            ->values()
+            ->sortBy(fn($a) => ($a['es_activo'] ? '0_' : '1_') . $a['nombre'])
+            ->values()
+            ->all();
+
+        $activos = count(array_filter($alumnos, fn($a) => $a['es_activo']));
+
+        return [
+            'horario_id'               => $horario->id,
+            'alumnos'                  => $alumnos,
+            'total_activos'            => $activos,
+            'total_ex_alumnos'         => count($alumnos) - $activos,
+            'total_historico_personas' => count($alumnos),
+        ];
+    }
+
+    /**
+     * Resumen ligero y cacheado de tarifas oficiales activas agrupadas por disciplina (para el afiche PNG de WhatsApp).
+     */
+    protected function obtenerTarifasResumenPorDisciplina(): array
+    {
+        return Cache::remember('cajas_tarifas_resumen_disciplinas', 600, function () {
+            $disciplinas = Disciplina::where('activo', true)
+                ->orderBy('nombre')
+                ->with(['modalidades' => function ($q) {
+                    $q->where('activo', true)
+                        ->orderByDesc('cantidad_clases')
+                        ->with(['tarifas' => function ($tq) {
+                            $tq->where('activo', true)->select('id', 'modalidad_id', 'tipo_persona', 'precio');
+                        }]);
+                }])
+                ->get(['id', 'nombre']);
+
+            $mapa = [];
+            foreach ($disciplinas as $d) {
+                $nombreDisc = mb_strtoupper((string) $d->nombre, 'UTF-8');
+                $items = [];
+                foreach ($d->modalidades as $mod) {
+                    $porTipo = $mod->tarifas->keyBy(fn($t) => strtoupper((string) $t->tipo_persona));
+                    $socio = $porTipo->get('SOCIO') ?? $porTipo->get('BENEFICIARIO');
+                    $part = $porTipo->get('PARTICULAR');
+                    $uee = $porTipo->get('UEE');
+
+                    if ($socio === null && $part === null && $uee === null) {
+                        continue;
+                    }
+
+                    $items[] = [
+                        'modalidad'   => mb_strtoupper((string) $mod->nombre, 'UTF-8'),
+                        'clases'      => (int) $mod->cantidad_clases,
+                        'socio_benef' => $socio !== null ? (float) $socio->precio : null,
+                        'particular'  => $part !== null ? (float) $part->precio : null,
+                        'uee'         => $uee !== null ? (float) $uee->precio : null,
+                    ];
+                }
+                if (!empty($items)) {
+                    $mapa[$nombreDisc] = $items;
+                }
+            }
+
+            return $mapa;
+        });
     }
 
     /**
@@ -670,6 +801,7 @@ class HorariosCuposService
         $u = mb_strtoupper($texto, 'UTF-8');
         if ($u === 'HORARIO LIBRE' || str_contains($u, 'LUNES A DOMINGO')) return [1, 2, 3, 4, 5, 6, 7];
         if (str_contains($u, 'LUNES A SABADO') || str_contains($u, 'LUNES A SÁBADO')) return [1, 2, 3, 4, 5, 6];
+        if (str_contains($u, 'MARTES A SABADO') || str_contains($u, 'MARTES A SÁBADO')) return [2, 3, 4, 5, 6];
         if (str_contains($u, 'LUNES A VIERNES')) return [1, 2, 3, 4, 5];
         if (str_contains($u, 'MARTES A VIERNES')) return [2, 3, 4, 5];
 
@@ -692,5 +824,7 @@ class HorariosCuposService
         Cache::forget('ventanilla_horarios');
         Cache::forget('cajas_stats_' . now()->toDateString());
         Cache::forget('admin_dashboard_stats');
+        Cache::forget('cajas_tarifas_resumen_disciplinas');
+        Cache::forget('cajas_catalogos_ambientes_niveles');
     }
 }

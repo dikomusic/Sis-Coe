@@ -13,13 +13,160 @@ class ProfesoresDisciplinasService
 {
     /**
      * Obtiene el directorio de profesores agrupables por área/disciplina y el catálogo de disciplinas.
-     * - CAJERO: consulta en solo lectura de profesores activos y disciplinas disponibles.
-     * - ADMIN (Gerencia): ve también inactivos para poder gestionarlos o reactivarlos.
+     * Cuando recibe $turnosPrecalculados desde ConfiguracionOfertaController, reutiliza esos datos
+     * para evitar consultar por segunda vez horarios_cursos, inscripciones, ambientes, niveles y comprobantes.
      */
-    public function obtenerDirectorio(bool $esAdmin): array
+    public function obtenerDirectorio(bool $esAdmin, ?array $turnosPrecalculados = null, ?string $temporadaPrecalculada = null): array
     {
-        $temporadaActiva = HorarioCurso::where('activo', true)->value('temporada') ?? 'REGULAR';
+        $temporadaActiva = $temporadaPrecalculada ?? (HorarioCurso::where('activo', true)->value('temporada') ?? 'REGULAR');
         $hoy = now()->toDateString();
+        $areasSet = [];
+
+        if ($turnosPrecalculados !== null) {
+            // Ruta optimizada: agrupa turnos activos ya calculados por instructor_id y disciplina_id (0 queries extra)
+            $turnosActivos = array_values(array_filter($turnosPrecalculados, fn($t) => !empty($t['activo'])));
+            $horariosPorInstructor = [];
+            $conteoHorariosPorDisciplina = [];
+
+            foreach ($turnosActivos as $t) {
+                $discId = (int) ($t['disciplina_id'] ?? 0);
+                $conteoHorariosPorDisciplina[$discId] = ($conteoHorariosPorDisciplina[$discId] ?? 0) + 1;
+
+                $instId = $t['instructor_id'] ?? null;
+                if (!$instId) {
+                    continue;
+                }
+                $discNombre = $t['disciplina_nombre'] ?? 'SIN DISCIPLINA';
+                $areasSet[$discNombre] = true;
+
+                $horariosPorInstructor[(int) $instId][] = [
+                    'id'               => $t['id'],
+                    'disciplina'       => $discNombre,
+                    'ambiente'         => ($t['ambiente'] ?? '') !== '' ? $t['ambiente'] : 'SIN AMBIENTE',
+                    'nivel'            => $t['nivel'] ?? 'GENERAL',
+                    'dias'             => $t['dias'] ?? 'SIN DÍAS',
+                    'hora_inicio'      => $t['hora_inicio'] ?? '00:00',
+                    'hora_fin'         => $t['hora_fin'] ?? '00:00',
+                    'capacidad_maxima' => (int) ($t['cupo_max'] ?? 0),
+                    'alumnos_activos'  => (int) ($t['total_activos'] ?? 0),
+                    'es_acceso_libre'  => (bool) ($t['es_acceso_libre'] ?? false),
+                ];
+            }
+
+            $instructores = Instructor::with('persona:id,nombres,paterno,materno,ci,telf_cel,tipo_persona')->get();
+
+            $profesores = $instructores->map(function (Instructor $inst) use (&$areasSet, $horariosPorInstructor) {
+                $persona = $inst->persona;
+                $horarios = $horariosPorInstructor[$inst->id] ?? [];
+
+                $especialidad = trim((string) ($inst->especialidad ?? ''));
+                if ($especialidad !== '') {
+                    $areasSet[mb_strtoupper($especialidad, 'UTF-8')] = true;
+                }
+
+                $disciplinasAsignadas = collect($horarios)->pluck('disciplina')->unique()->values()->all();
+                $totalAlumnosActivos = collect($horarios)->sum('alumnos_activos');
+                $ciRaw = trim((string) ($persona?->ci ?? ''));
+                $ciLimpio = ($ciRaw !== '' && !str_starts_with(strtoupper($ciRaw), 'INST-')) ? $ciRaw : '';
+
+                return [
+                    'id'                    => $inst->id,
+                    'persona_id'            => $inst->persona_id,
+                    'nombres'               => $persona?->nombres ?? '',
+                    'paterno'               => $persona?->paterno ?? '',
+                    'materno'               => $persona?->materno ?? '',
+                    'nombre_completo'       => $persona?->nombre_completo ?? ('INSTRUCTOR #' . $inst->id),
+                    'ci'                    => $ciLimpio,
+                    'ci_completo'           => $persona?->ci_completo ?? 'S/CI',
+                    'telf_cel'              => $persona?->telf_cel ?? '',
+                    'especialidad'          => $especialidad !== '' ? mb_strtoupper($especialidad, 'UTF-8') : 'GENERAL',
+                    'estado'                => strtoupper((string) ($inst->estado ?? 'ACTIVO')),
+                    'disciplinas_asignadas' => $disciplinasAsignadas,
+                    'horarios'              => $horarios,
+                    'total_horarios'        => count($horarios),
+                    'total_alumnos_activos' => $totalAlumnosActivos,
+                ];
+            })
+                ->sortBy(fn($p) => ($p['estado'] === 'ACTIVO' ? '0_' : '1_') . $p['nombre_completo'])
+                ->values()
+                ->all();
+
+            $disciplinasQuery = Disciplina::query()
+                ->with([
+                    'modalidades' => function ($q) {
+                        $q->where('activo', true)
+                            ->with(['tarifas' => function ($tq) {
+                                $tq->where('activo', true)->select('id', 'modalidad_id', 'tipo_persona', 'precio');
+                            }]);
+                    },
+                ])
+                ->orderBy('nombre');
+
+            if (!$esAdmin) {
+                $disciplinasQuery->where('activo', true);
+            }
+
+            $disciplinas = $disciplinasQuery->get()->map(function (Disciplina $d) use (&$areasSet, $conteoHorariosPorDisciplina) {
+                if ($d->activo) {
+                    $areasSet[mb_strtoupper($d->nombre, 'UTF-8')] = true;
+                }
+
+                $tarifasActivas = $d->modalidades->sum(fn($m) => $m->tarifas->count());
+                $rangoMin = $d->modalidades->flatMap->tarifas->min('precio');
+                $rangoMax = $d->modalidades->flatMap->tarifas->max('precio');
+
+                $tarifario = $d->modalidades
+                    ->sortByDesc('cantidad_clases')
+                    ->map(function ($mod) {
+                        $porTipo = $mod->tarifas->keyBy(fn($t) => strtoupper((string) $t->tipo_persona));
+                        $socio = $porTipo->get('SOCIO') ?? $porTipo->get('BENEFICIARIO');
+                        $part = $porTipo->get('PARTICULAR');
+                        $uee = $porTipo->get('UEE');
+
+                        return [
+                            'modalidad'   => mb_strtoupper((string) $mod->nombre, 'UTF-8'),
+                            'clases'      => (int) $mod->cantidad_clases,
+                            'socio_benef' => $socio !== null ? (float) $socio->precio : null,
+                            'particular'  => $part !== null ? (float) $part->precio : null,
+                            'uee'         => $uee !== null ? (float) $uee->precio : null,
+                        ];
+                    })
+                    ->values()
+                    ->all();
+
+                return [
+                    'id'                  => $d->id,
+                    'nombre'              => mb_strtoupper($d->nombre, 'UTF-8'),
+                    'descripcion'         => $d->descripcion ?? '',
+                    'activo'              => (bool) $d->activo,
+                    'horarios_activos'    => (int) ($conteoHorariosPorDisciplina[$d->id] ?? 0),
+                    'modalidades_activas' => $d->modalidades->count(),
+                    'tarifas_activas'     => $tarifasActivas,
+                    'precio_min'          => $rangoMin !== null ? (float) $rangoMin : null,
+                    'precio_max'          => $rangoMax !== null ? (float) $rangoMax : null,
+                    'tarifario'           => $tarifario,
+                ];
+            })->values()->all();
+
+            $areasDisponibles = array_keys($areasSet);
+            sort($areasDisponibles);
+
+            return [
+                'temporadaActiva'  => $temporadaActiva,
+                'profesores'       => $profesores,
+                'disciplinas'      => $disciplinas,
+                'areasDisponibles' => $areasDisponibles,
+                'resumen'          => [
+                    'profesores_activos'    => count(array_filter($profesores, fn($p) => $p['estado'] === 'ACTIVO')),
+                    'profesores_con_turnos' => count(array_filter($profesores, fn($p) => $p['total_horarios'] > 0)),
+                    'profesores_total'      => count($profesores),
+                    'disciplinas_activas'   => count(array_filter($disciplinas, fn($d) => $d['activo'])),
+                    'disciplinas_total'     => count($disciplinas),
+                    'turnos_asignados'      => collect($profesores)->sum('total_horarios'),
+                ],
+                'esAdmin'          => $esAdmin,
+            ];
+        }
 
         $instructoresQuery = Instructor::query()
             ->with([
@@ -351,5 +498,6 @@ class ProfesoresDisciplinasService
         Cache::forget('ventanilla_horarios');
         Cache::forget('cajas_stats_' . now()->toDateString());
         Cache::forget('admin_dashboard_stats');
+        Cache::forget('cajas_tarifas_resumen_disciplinas');
     }
 }

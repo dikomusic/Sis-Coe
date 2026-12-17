@@ -119,12 +119,6 @@ class UsuarioController extends Controller
 
     protected function obtenerTurnosDisponibles(): Collection
     {
-        if (!Schema::hasTable('guardia_turnos')) {
-            return collect();
-        }
-
-        UsuarioService::asegurarTurnosBase();
-
-        return GuardiaTurno::orderBy('orden')->get();
+        return UsuarioService::obtenerTurnosBaseCacheados();
     }
 }

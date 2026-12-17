@@ -1,31 +1,29 @@
-<!-- Molécula: Barra de Filtros Inteligentes (Sin scroll horizontal + Franjas rápidas) -->
-<div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
-    <!-- Fila 1: Buscador + Franja Horaria Rápida + Ambiente + Estado -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center">
-        <!-- Buscador instantáneo -->
+<!-- Molécula: Barra de Filtros Compacta -->
+<div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs space-y-2">
+    <!-- Fila 1: Buscador + Franja Horaria + Ambiente + Cupos -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-2 items-center">
         <div class="lg:col-span-4 relative">
             <input 
                 type="text" 
                 x-model="criterio" 
-                placeholder="Buscar profesor, disciplina, hora o días..." 
-                class="block w-full pl-3 pr-8 py-2 rounded-lg border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium text-slate-900 dark:text-white placeholder-slate-400 focus:border-[#FF0066] focus:ring-1 focus:ring-[#FF0066]"
+                placeholder="Buscar profesor, disciplina o día..." 
+                class="block w-full pl-3 pr-8 py-1.5 rounded-lg border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-medium text-slate-900 dark:text-white placeholder-slate-400 focus:border-[#FF0066] focus:ring-1 focus:ring-[#FF0066]"
             >
             <button type="button" x-show="criterio.length > 0" @click="criterio = ''" class="absolute inset-y-0 right-0 pr-2.5 text-slate-400 hover:text-slate-700 text-xs font-bold">✕</button>
         </div>
 
-        <!-- Franjas Horarias Rápidas -->
-        <div class="lg:col-span-4 flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+        <div class="lg:col-span-4 flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
             <template x-for="f in [
-                {id:'TODAS', label:'Todo el día'},
+                {id:'TODAS', label:'Todos'},
                 {id:'MANANA', label:'Mañana'},
                 {id:'TARDE', label:'Tarde'},
                 {id:'NOCHE', label:'Noche'},
-                {id:'SABADOS', label:'Sábados'}
+                {id:'SABADOS', label:'Sáb'}
             ]" :key="f.id">
                 <button
                     type="button"
                     @click="filtroFranja = f.id"
-                    class="flex-1 py-1.5 px-1.5 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap"
+                    class="flex-1 py-1 px-1.5 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap"
                     :class="filtroFranja === f.id
                         ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'"
@@ -34,24 +32,22 @@
             </template>
         </div>
 
-        <!-- Ambiente -->
         <div class="lg:col-span-2">
-            <select x-model="filtroAmbiente" class="block w-full py-2 px-2.5 rounded-lg border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-900 dark:text-white">
-                <option value="">Todos ambientes</option>
+            <select x-model="filtroAmbiente" class="block w-full py-1.5 px-2.5 rounded-lg border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-900 dark:text-white">
+                <option value="">Ambiente</option>
                 @foreach($ambientesFiltro as $amb)
                     <option value="{{ $amb }}">{{ $amb }}</option>
                 @endforeach
             </select>
         </div>
 
-        <!-- Estado de Aforo -->
         <div class="lg:col-span-2">
-            <select x-model="filtroEstado" class="block w-full py-2 px-2.5 rounded-lg border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-900 dark:text-white">
-                <option value="TODOS">Todos los cupos</option>
-                <option value="DISPONIBLE">Solo con cupo</option>
-                <option value="CRITICO">Críticos (últimos)</option>
-                <option value="LLENO">Llenos (sin cupo)</option>
-                <option value="CON_ERROR">⚠ Con alertas / conflictos</option>
+            <select x-model="filtroEstado" class="block w-full py-1.5 px-2.5 rounded-lg border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-semibold text-slate-900 dark:text-white">
+                <option value="TODOS">Cupo: Todos</option>
+                <option value="DISPONIBLE">Disponibles</option>
+                <option value="CRITICO">Últimos cupos</option>
+                <option value="LLENO">Llenos</option>
+                <option value="CON_ERROR">⚠ Alertas</option>
             </select>
         </div>
     </div>
@@ -81,14 +77,12 @@
         @endforeach
     </div>
 
-    <!-- Barra de Conteo + Selector Mapa / Lista + Limpiar -->
-    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <div class="flex flex-wrap items-center gap-2.5">
-            <span>
-                Mostrando <strong class="text-slate-900 dark:text-white" x-text="turnosFiltrados.length"></strong> turno(s)
-            </span>
+    <!-- Barra de Conteo + Switch Mapa / Lista -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1.5 border-t border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2">
+            <span><strong class="text-slate-900 dark:text-white" x-text="turnosFiltrados.length"></strong> turnos</span>
             <button type="button" x-show="tieneFiltrosActivos" x-cloak @click="resetearFiltros()" class="font-bold text-rose-600 hover:underline">
-                Limpiar filtros
+                Limpiar
             </button>
         </div>
 

@@ -11,6 +11,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Permite operar detrás de Nginx/Proxy HTTPS (https://coe.org.bo o https://IP:8000)
+        $middleware->trustProxies(at: '*');
+
         // Aquí registras tus middlewares personalizados (aliases)
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
