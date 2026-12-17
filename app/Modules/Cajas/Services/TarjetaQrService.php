@@ -47,4 +47,26 @@ class TarjetaQrService
         // Las casillas se renderizan visualmente en la plantilla física (Cara 2).
         // Los registros en la tabla asistencias_tarjeta se crean dinámicamente cuando el alumno asiste y escanea su QR.
     }
+
+    /**
+     * Cargar la tarjeta con todas sus relaciones NDB y su SVG QR listo para imprimir.
+     */
+    public function obtenerTarjetaParaImpresion(int $tarjetaId): array
+    {
+        $tarjeta = TarjetaInscripcion::with([
+            'inscripcion.persona.socioTitular.grado',
+            'inscripcion.persona.beneficiarioTitular.socioTitular.grado',
+            'inscripcion.horarioCurso.disciplina',
+            'inscripcion.horarioCurso.ambiente',
+            'inscripcion.horarioCurso.nivel',
+            'inscripcion.horarioCurso.instructores.persona',
+            'inscripcion.tarifa.modalidad',
+            'inscripcion.pago.comprobante',
+            'asistencias',
+        ])->findOrFail($tarjetaId);
+
+        $qrSvg = $this->generarSvgQr($tarjeta->codigo_qr, 135);
+
+        return compact('tarjeta', 'qrSvg');
+    }
 }

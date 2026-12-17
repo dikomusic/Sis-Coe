@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
             'consulta' => \App\Http\Middleware\RolConsulta::class,
+            'guardia.horario' => \App\Http\Middleware\CheckGuardiaHorario::class,
             // Puedes agregar más si quieres, ejemplo:
             // 'admin' => \App\Http\Middleware\AdminMiddleware::class,
         ]);

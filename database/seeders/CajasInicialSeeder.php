@@ -89,14 +89,18 @@ class CajasInicialSeeder extends Seeder
                 ['modalidad' => 'MENSUAL', 'clases' => 12, 'frecuencia' => '3 VECES POR SEMANA', 'socio' => 80.00, 'particular' => 160.00],
             ],
         ];
-
         foreach ($disciplinasData as $discNombre => $modalidades) {
-            $discId = DB::table('disciplinas')->insertGetId([
-                'nombre' => $discNombre,
-                'activo' => true,
-                'created_at' => now(),
-                'updated_at' => now()
-            ]);
+            $discExistente = DB::table('disciplinas')->where('nombre', $discNombre)->first();
+            if ($discExistente) {
+                $discId = $discExistente->id;
+            } else {
+                $discId = DB::table('disciplinas')->insertGetId([
+                    'nombre' => $discNombre,
+                    'activo' => true,
+                    'created_at' => now(),
+                    'updated_at' => now()
+                ]);
+            }
 
             foreach ($modalidades as $mod) {
                 $modId = DB::table('modalidades')->insertGetId([

@@ -18,11 +18,13 @@
 /public/hot
 /public/storage
 /storage/*.key
+/storage/fonts
 /storage/pail
 /vendor
 Homestead.json
 Homestead.yaml
 Thumbs.db
 /database/pg_local/
+/database/*.sql
 scratch_*
 

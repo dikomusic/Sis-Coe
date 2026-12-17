@@ -11,7 +11,6 @@ class ComprobantePago extends Model
     protected $fillable = [
         'numero_factura',
         'tipo_comprobante',
-        'metodo_pago',
         'estado',
         'fecha_pago',
         'subtotal_base',

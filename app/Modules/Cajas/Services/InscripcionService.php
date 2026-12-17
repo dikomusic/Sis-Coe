@@ -3,6 +3,7 @@
 namespace App\Modules\Cajas\Services;
 
 use App\Modules\Cajas\DTOs\CrearInscripcionDTO;
+use App\Modules\Cajas\DTOs\GuardarLoteInscripcionDTO;
 use App\Modules\Cajas\Contracts\InscripcionRepositoryInterface;
 use App\Modules\Cajas\Contracts\HorarioCursoRepositoryInterface;
 use App\Modules\Cajas\Contracts\PersonaRepositoryInterface;
@@ -31,8 +32,8 @@ class InscripcionService
     public function registrarInscripcion(CrearInscripcionDTO $dto): Inscripcion
     {
         return DB::transaction(function () use ($dto) {
-            // 1. Validar Horario y Cupos
-            $horario = HorarioCurso::findOrFail($dto->horarioCursoId);
+            // 1. Validar Horario y Cupos con bloqueo pesimista contra sobreventa
+            $horario = HorarioCurso::lockForUpdate()->findOrFail($dto->horarioCursoId);
             if (!$horario->tieneCupo()) {
                 throw new Exception("El horario seleccionado ya no tiene cupos disponibles ({$horario->inscritos_count}/{$horario->capacidad_maxima}).");
             }
@@ -44,17 +45,14 @@ class InscripcionService
                 throw new Exception('La fecha de vencimiento no puede ser anterior a la fecha de inicio.');
             }
 
-            $tarifa = Tarifa::with('modalidad')->find($dto->tarifaId);
-            $asistenciasPermitidas = max(1, (int) ($tarifa?->modalidad?->cantidad_clases ?? 12));
+            $tarifa = Tarifa::with('modalidad')->findOrFail($dto->tarifaId);
+            $asistenciasPermitidas = max(1, (int) ($tarifa->modalidad?->cantidad_clases ?? 12));
+            $importeBase = (float) $tarifa->costo;
 
-            // 3. Código único de inscripción
+            // 3. Crear Inscripción con código atómico sin colisión por concurrencia
             $year = date('Y');
-            $ultimoId = Inscripcion::max('id') ?? 0;
-            $codigoInscripcion = "INS-{$year}-" . str_pad($ultimoId + 1, 5, '0', STR_PAD_LEFT);
-
-            // 4. Crear Inscripción
             $inscripcion = Inscripcion::create([
-                'codigo_inscripcion' => $codigoInscripcion,
+                'codigo_inscripcion' => 'TMP-' . bin2hex(random_bytes(6)),
                 'persona_id' => $dto->personaId,
                 'horario_curso_id' => $dto->horarioCursoId,
                 'tarifa_id' => $dto->tarifaId,
@@ -64,26 +62,24 @@ class InscripcionService
                 'estado' => 'ACTIVA',
                 'usuario_creador_id' => $dto->cajeroId,
             ]);
+            $inscripcion->update([
+                'codigo_inscripcion' => "INS-{$year}-" . str_pad((string) $inscripcion->id, 5, '0', STR_PAD_LEFT),
+            ]);
 
-            // 5. Calcular importes
-            $montoDescuento = round(($dto->importeBase * ($dto->descuentoPorcentaje / 100)), 2);
-            $importeFinalCalculado = round(max(0, $dto->importeBase - $montoDescuento), 2);
+            // 4. Calcular importes validados en servidor
+            $montoDescuento = round(min($importeBase, max(0.0, $importeBase * ($dto->descuentoPorcentaje / 100))), 2);
+            $importeFinalCalculado = round(max(0, $importeBase - $montoDescuento), 2);
 
-            // 6. Crear Cabecera Comprobante + Detalle (NDB 1:N)
+            // 5. Crear Cabecera Comprobante + Detalle (NDB 1:N, sin metodo_pago)
             $tipoComprobante = $importeFinalCalculado == 0.0
                 ? 'EXONERADO'
                 : (str_starts_with(strtoupper($dto->numeroFactura), 'REC-') ? 'RECIBO_INTERNO' : 'FACTURA_EXTERNA');
 
-            $metodoPagoFinal = $importeFinalCalculado == 0.0
-                ? 'EXONERADO'
-                : (in_array($dto->metodoPago, ['EFECTIVO', 'QR'], true) ? $dto->metodoPago : 'EFECTIVO');
-
             $comprobante = ComprobantePago::create([
-                'numero_factura' => $dto->numeroFactura,
+                'numero_factura' => mb_strtoupper(trim($dto->numeroFactura), 'UTF-8'),
                 'tipo_comprobante' => $tipoComprobante,
-                'metodo_pago' => $metodoPagoFinal,
                 'fecha_pago' => now(),
-                'subtotal_base' => $dto->importeBase,
+                'subtotal_base' => $importeBase,
                 'total_descuento' => $montoDescuento,
                 'total_cobrado' => $importeFinalCalculado,
                 'cajero_id' => $dto->cajeroId,
@@ -92,7 +88,7 @@ class InscripcionService
             ComprobanteDetalle::create([
                 'comprobante_id' => $comprobante->id,
                 'inscripcion_id' => $inscripcion->id,
-                'importe_base' => $dto->importeBase,
+                'importe_base' => $importeBase,
                 'porcentaje_descuento' => $dto->descuentoPorcentaje,
                 'monto_descuento' => $montoDescuento,
                 'importe_final' => $importeFinalCalculado,
@@ -166,27 +162,37 @@ class InscripcionService
     }
 
     /**
-     * Procesar un lote de inscripciones (hermanos o múltiples horas) bajo 1 SOLO ComprobantePago (NDB 1:N).
+     * Entrada tipada desde VentanillaController (DTO validado por GuardarLoteInscripcionRequest).
      */
-    public function registrarLoteInscripciones(array $items, int $cajeroId, string $numeroFacturaBase, string $metodoPago = 'EFECTIVO'): array
+    public function registrarLoteDesdeDTO(GuardarLoteInscripcionDTO $dto): array
     {
-        $metodoNormalizado = strtoupper(trim($metodoPago));
-        if (!in_array($metodoNormalizado, ['EFECTIVO', 'QR', 'EXONERADO'], true)) {
-            $metodoNormalizado = 'EFECTIVO';
+        return $this->registrarLoteInscripciones($dto->items, $dto->cajeroId, $dto->numeroFactura);
+    }
+
+    /**
+     * Procesar un lote de inscripciones (hermanos o múltiples horas) bajo 1 SOLO ComprobantePago (NDB 1:N).
+     * Revalida tarifas y descuentos en servidor y bloquea cupos con lockForUpdate().
+     */
+    public function registrarLoteInscripciones(array $items, int $cajeroId, string $numeroFacturaBase = ''): array
+    {
+        if (empty($items)) {
+            throw new Exception('No se proporcionaron alumnos en la bandeja para cobrar.');
         }
 
-        return DB::transaction(function () use ($items, $cajeroId, $numeroFacturaBase, $metodoNormalizado) {
+        return DB::transaction(function () use ($items, $cajeroId, $numeroFacturaBase) {
             $inscripcionesGeneradas = [];
             $tarjetasGeneradas = [];
             $subtotalBaseLote = 0.0;
             $totalDescuentoLote = 0.0;
             $totalCobradoLote = 0.0;
+            $hayBecado = false;
 
-            // 1. Crear 1 única cabecera comprobantes_pago para todo el lote
+            $numeroFacturaLimpio = mb_strtoupper(trim($numeroFacturaBase), 'UTF-8');
+
+            // 1. Crear 1 única cabecera comprobantes_pago para todo el lote (número temporal si viene vacío por beca)
             $comprobante = ComprobantePago::create([
-                'numero_factura' => trim($numeroFacturaBase),
-                'tipo_comprobante' => str_starts_with(strtoupper(trim($numeroFacturaBase)), 'REC-') ? 'RECIBO_INTERNO' : 'FACTURA_EXTERNA',
-                'metodo_pago' => $metodoNormalizado,
+                'numero_factura' => $numeroFacturaLimpio !== '' ? $numeroFacturaLimpio : ('TMP-' . date('YmdHis')),
+                'tipo_comprobante' => str_starts_with($numeroFacturaLimpio, 'REC-') ? 'RECIBO_INTERNO' : 'FACTURA_EXTERNA',
                 'fecha_pago' => now(),
                 'subtotal_base' => 0,
                 'total_descuento' => 0,
@@ -199,35 +205,41 @@ class InscripcionService
                 $horarioCursoId = (int) $item['horario_curso_id'];
                 $tarifaId = (int) $item['tarifa_id'];
                 $fechaInicioStr = $item['fecha_inicio'] ?? now()->toDateString();
-                $importeBase = (float) ($item['importe_base'] ?? 0);
-                $descuentoPorcentaje = (float) ($item['descuento_porcentaje'] ?? 0);
                 $motivoDescuento = $item['motivo_descuento'] ?? null;
                 $autorizacionDescuento = $item['autorizacion_descuento'] ?? null;
-                $tipoBeneficio = $item['tipo_beneficio'] ?? 'PARTICULAR';
+                $tipoBeneficio = strtoupper(trim((string) ($item['tipo_beneficio'] ?? 'PARTICULAR')));
 
-                // Validar horario y cupos
-                $horario = HorarioCurso::findOrFail($horarioCursoId);
+                if ($tipoBeneficio === 'BECADO' || strtoupper((string) ($item['beneficio_aplicado'] ?? '')) === 'BECADO') {
+                    $hayBecado = true;
+                }
+
+                // Bloqueo pesimista sobre el turno para evitar sobreventa concurrente
+                $horario = HorarioCurso::lockForUpdate()->findOrFail($horarioCursoId);
                 if (!$horario->tieneCupo()) {
                     throw new Exception("El horario seleccionado para el ítem #" . ($index + 1) . " ya no tiene cupos disponibles.");
                 }
 
-                // Fechas de vigencia y clases reales
+                // Fechas de vigencia por ítem (permite combinar 1 Sesión + Natación 4 semanas en la misma factura)
                 $fechaInicio = Carbon::parse($fechaInicioStr);
                 $fechaFin = !empty($item['fecha_fin']) ? Carbon::parse($item['fecha_fin']) : (clone $fechaInicio)->addDays(30);
                 if ($fechaFin->lt($fechaInicio)) {
                     throw new Exception("La fecha de vencimiento del ítem #" . ($index + 1) . " no puede ser anterior a la fecha de inicio.");
                 }
-                $tarifaItem = Tarifa::with('modalidad')->find($tarifaId);
-                $asistenciasPermitidas = max(1, (int) ($tarifaItem?->modalidad?->cantidad_clases ?? 12));
 
-                // Código de inscripción
+                // Revalidación autoritativa de precio base y descuentos contra la tabla tarifas
+                $tarifaItem = Tarifa::with('modalidad')->findOrFail($tarifaId);
+                $asistenciasPermitidas = max(1, (int) ($tarifaItem->modalidad?->cantidad_clases ?? 12));
+                $calculo = $this->resolverImportesServidor($tarifaItem, $item);
+
+                $importeBase = $calculo['importe_base'];
+                $montoDescuento = $calculo['monto_descuento'];
+                $descuentoPorcentaje = $calculo['descuento_porcentaje'];
+                $importeFinalCalculado = $calculo['importe_final'];
+
+                // Crear inscripción con código atómico sin colisiones
                 $year = date('Y');
-                $ultimoId = Inscripcion::max('id') ?? 0;
-                $codigoInscripcion = "INS-{$year}-" . str_pad($ultimoId + 1, 5, '0', STR_PAD_LEFT);
-
-                // Crear inscripción
                 $inscripcion = Inscripcion::create([
-                    'codigo_inscripcion' => $codigoInscripcion,
+                    'codigo_inscripcion' => 'TMP-' . bin2hex(random_bytes(6)),
                     'persona_id' => $personaId,
                     'horario_curso_id' => $horarioCursoId,
                     'tarifa_id' => $tarifaId,
@@ -237,15 +249,9 @@ class InscripcionService
                     'estado' => 'ACTIVA',
                     'usuario_creador_id' => $cajeroId,
                 ]);
-
-                // Calcular importes de la línea (soporta monto de descuento exacto para Tarifas Beneficiario / U.E.E.)
-                if (isset($item['monto_descuento']) && is_numeric($item['monto_descuento']) && (float) $item['monto_descuento'] >= 0) {
-                    $montoDescuento = round(min($importeBase, (float) $item['monto_descuento']), 2);
-                    $descuentoPorcentaje = $importeBase > 0 ? round(($montoDescuento / $importeBase) * 100, 2) : 0;
-                } else {
-                    $montoDescuento = round(($importeBase * ($descuentoPorcentaje / 100)), 2);
-                }
-                $importeFinalCalculado = round(max(0, $importeBase - $montoDescuento), 2);
+                $inscripcion->update([
+                    'codigo_inscripcion' => "INS-{$year}-" . str_pad((string) $inscripcion->id, 5, '0', STR_PAD_LEFT),
+                ]);
 
                 $subtotalBaseLote += $importeBase;
                 $totalDescuentoLote += $montoDescuento;
@@ -264,7 +270,7 @@ class InscripcionService
                     'autorizacion_descuento' => $autorizacionDescuento,
                 ]);
 
-                // Generar Tarjeta Física con QR
+                // Generar Tarjeta Física
                 $tarjeta = TarjetaInscripcion::create([
                     'inscripcion_id' => $inscripcion->id,
                     'codigo_tarjeta' => $this->qrService->generarCodigoTarjeta(),
@@ -288,34 +294,122 @@ class InscripcionService
                     'alumno' => $inscripcion->persona->nombre_completo,
                     'disciplina' => $inscripcion->horarioCurso->disciplina?->nombre ?? 'Curso',
                     'horario' => substr($inscripcion->horarioCurso->hora_inicio, 0, 5) . ' - ' . substr($inscripcion->horarioCurso->hora_fin, 0, 5) . ' (' . $inscripcion->horarioCurso->dias_resumen . ')',
+                    'horario_curso_id' => $horarioCursoId,
                     'vence' => $fechaFin->format('d/m/Y'),
                     'clases' => $asistenciasPermitidas,
                     'url' => route('cajas.tarjeta', ['id' => $tarjeta->id]),
                 ];
             }
 
-            // Actualizar totales exactos en la cabecera del comprobante
-            $metodoFinal = $totalCobradoLote == 0.0
+            // Resolver N° de factura y tipo de comprobante según total real recalculado en servidor
+            $totalFinalRedondeado = round($totalCobradoLote, 2);
+            if ($numeroFacturaLimpio === '') {
+                if ($totalFinalRedondeado <= 0.0) {
+                    $numeroFacturaLimpio = ($hayBecado ? 'BECA-' : 'EXON-') . date('Ymd-His');
+                } else {
+                    throw new Exception('Debe ingresar el número de factura o recibo oficial.');
+                }
+            }
+
+            $tipoComprobanteFinal = $totalFinalRedondeado <= 0.0
                 ? 'EXONERADO'
-                : ($metodoNormalizado === 'EXONERADO' ? 'EFECTIVO' : $metodoNormalizado);
+                : (str_starts_with($numeroFacturaLimpio, 'REC-') ? 'RECIBO_INTERNO' : 'FACTURA_EXTERNA');
 
             $comprobante->update([
+                'numero_factura' => $numeroFacturaLimpio,
                 'subtotal_base' => round($subtotalBaseLote, 2),
                 'total_descuento' => round($totalDescuentoLote, 2),
-                'total_cobrado' => round($totalCobradoLote, 2),
-                'tipo_comprobante' => $totalCobradoLote == 0.0 ? 'EXONERADO' : $comprobante->tipo_comprobante,
-                'metodo_pago' => $metodoFinal,
+                'total_cobrado' => $totalFinalRedondeado,
+                'tipo_comprobante' => $tipoComprobanteFinal,
             ]);
 
             return [
                 'comprobante_id' => $comprobante->id,
                 'total_inscripciones' => count($inscripcionesGeneradas),
-                'total_cobrado' => round($totalCobradoLote, 2),
+                'total_cobrado' => $totalFinalRedondeado,
                 'numero_factura' => $comprobante->numero_factura,
-                'metodo_pago' => $metodoFinal,
+                'tipo_comprobante' => $tipoComprobanteFinal,
+                'siguiente_factura_sugerida' => $this->inscripcionRepo->getSiguienteNumeroFactura(),
                 'inscripciones' => $inscripcionesGeneradas,
                 'tarjetas' => $tarjetasGeneradas,
             ];
         });
+    }
+
+    /**
+     * Revalida en servidor el precio base contra el tarifario oficial y calcula el descuento legítimo.
+     */
+    protected function resolverImportesServidor(Tarifa $tarifaItem, array $item): array
+    {
+        $importeBase = round((float) $tarifaItem->costo, 2);
+        $exoneradoVigente = !empty($item['exonerado_vigente']);
+        $beneficio = strtoupper(trim((string) ($item['beneficio_aplicado'] ?? '')));
+        $tipoBeneficio = strtoupper(trim((string) ($item['tipo_beneficio'] ?? '')));
+
+        // 1. Exoneración total por tarjeta vigente o Beca autorizada por Jefatura
+        if ($exoneradoVigente || $beneficio === 'BECADO' || $tipoBeneficio === 'BECADO') {
+            return [
+                'importe_base' => $importeBase,
+                'monto_descuento' => $importeBase,
+                'descuento_porcentaje' => $importeBase > 0 ? 100.0 : 0.0,
+                'importe_final' => 0.0,
+            ];
+        }
+
+        // 2. Descuento oficial U.E.E. validado contra tarifario oficial
+        if ($beneficio === 'UEE' || $tipoBeneficio === 'UEE') {
+            $tarifaUee = Tarifa::where('modalidad_id', $tarifaItem->modalidad_id)
+                ->where('tipo_persona', 'UEE')
+                ->where('activo', true)
+                ->first();
+
+            if ($tarifaUee) {
+                $final = round(min($importeBase, (float) $tarifaUee->costo), 2);
+                $desc = round(max(0.0, $importeBase - $final), 2);
+                return [
+                    'importe_base' => $importeBase,
+                    'monto_descuento' => $desc,
+                    'descuento_porcentaje' => $importeBase > 0 ? round(($desc / $importeBase) * 100, 2) : 0.0,
+                    'importe_final' => $final,
+                ];
+            }
+        }
+
+        // 3. Descuento oficial Beneficiario aplicado sobre una tarifa Particular
+        if (($beneficio === 'BENEFICIARIO' || $tipoBeneficio === 'BENEFICIARIO_FAMILIAR')
+            && strtoupper((string) $tarifaItem->tipo_persona) === 'PARTICULAR'
+        ) {
+            $tarifaBenef = Tarifa::where('modalidad_id', $tarifaItem->modalidad_id)
+                ->where('tipo_persona', 'BENEFICIARIO')
+                ->where('activo', true)
+                ->first();
+
+            if ($tarifaBenef && (float) $tarifaBenef->costo < $importeBase) {
+                $final = round((float) $tarifaBenef->costo, 2);
+                $desc = round(max(0.0, $importeBase - $final), 2);
+                return [
+                    'importe_base' => $importeBase,
+                    'monto_descuento' => $desc,
+                    'descuento_porcentaje' => $importeBase > 0 ? round(($desc / $importeBase) * 100, 2) : 0.0,
+                    'importe_final' => $final,
+                ];
+            }
+        }
+
+        // 4. Exoneración explícita del 100% o descuento acotado (compatibilidad con reglas de tarjeta vigente)
+        if (isset($item['monto_descuento']) && is_numeric($item['monto_descuento']) && (float) $item['monto_descuento'] > 0) {
+            $desc = round(min($importeBase, max(0.0, (float) $item['monto_descuento'])), 2);
+            $pct = $importeBase > 0 ? round(($desc / $importeBase) * 100, 2) : 0.0;
+        } else {
+            $pct = min(100.0, max(0.0, (float) ($item['descuento_porcentaje'] ?? 0)));
+            $desc = round(($importeBase * ($pct / 100)), 2);
+        }
+
+        return [
+            'importe_base' => $importeBase,
+            'monto_descuento' => $desc,
+            'descuento_porcentaje' => $pct,
+            'importe_final' => round(max(0.0, $importeBase - $desc), 2),
+        ];
     }
 }
