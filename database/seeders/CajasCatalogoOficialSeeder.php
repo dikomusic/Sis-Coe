@@ -2,58 +2,23 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 
 class CajasCatalogoOficialSeeder extends Seeder
 {
     /**
-     * Seeder oficial e idempotente (post-NDB) para instalaciones nuevas y equipos de desarrollo.
-     * Garantiza: usuarios base (Admin, Cajero, Carnetización), catálogos militares, 13 disciplinas,
-     * tarifario oficial COE (con UEE, Ajedrez corregido, Gimnasio y Piscina 1 Sesión),
-     * 18 instructores sin duplicados, turnos REGULAR/VACACIONES con cupos reales y ciclo de piscina.
+     * Seeder oficial e idempotente (post-NDB) de catálogos de negocio para instalaciones nuevas.
+     * Garantiza: catálogos militares, 13 disciplinas, tarifario oficial COE (con UEE, Ajedrez corregido,
+     * Gimnasio y Piscina 1 Sesión), 18 instructores sin duplicados, turnos REGULAR/VACACIONES con cupos
+     * reales y ciclo de piscina de 4 semanas.
      *
+     * No crea credenciales ni contraseñas fijas (usar `php artisan siscoe:crear-admin` y `/usuarios`).
      * NUNCA borra inscripciones, comprobantes ni registros creados por el usuario.
      */
     public function run(): void
     {
-        // 1. Usuarios base del ERP (solo crea si no existe ese correo)
-        $usuariosBase = [
-            [
-                'name'     => 'Administrador COE',
-                'email'    => 'admin@siscoe.bo',
-                'password' => 'Admin2026*',
-                'rol'      => 'ADMIN',
-            ],
-            [
-                'name'     => 'Cajero COE',
-                'email'    => 'cajero@siscoe.bo',
-                'password' => 'Cajero2026*',
-                'rol'      => 'CAJERO',
-            ],
-            [
-                'name'     => 'Carnetización COE',
-                'email'    => 'carnetizacion@siscoe.bo',
-                'password' => 'Carnet2026*',
-                'rol'      => 'USUARIO',
-            ],
-        ];
-
-        foreach ($usuariosBase as $u) {
-            User::firstOrCreate(
-                ['email' => $u['email']],
-                [
-                    'name'              => $u['name'],
-                    'password'          => Hash::make($u['password']),
-                    'rol'               => $u['rol'],
-                    'email_verified_at' => now(),
-                ]
-            );
-        }
-
         DB::transaction(function () {
             $now = now();
 

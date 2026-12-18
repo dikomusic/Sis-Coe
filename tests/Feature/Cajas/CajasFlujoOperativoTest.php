@@ -1101,7 +1101,7 @@ class CajasFlujoOperativoTest extends TestCase
         $this->actingAs($admin)->get(route('usuarios.index'))->assertOk();
     }
 
-    public function test_database_seeder_es_idempotente_y_garantiza_catalogo_oficial_y_usuarios_base(): void
+    public function test_database_seeder_es_idempotente_y_garantiza_catalogo_oficial_sin_credenciales_fijas(): void
     {
         $this->seed(\Database\Seeders\DatabaseSeeder::class);
         $totalDisciplinas1 = DB::table('disciplinas')->count();
@@ -1115,13 +1115,22 @@ class CajasFlujoOperativoTest extends TestCase
         $this->assertEquals($totalInstructores1, DB::table('instructores')->count());
         $this->assertEquals($totalHorarios1, DB::table('horarios_cursos')->count());
 
-        $this->assertDatabaseHas('users', ['email' => 'admin@siscoe.bo', 'rol' => 'ADMIN']);
-        $this->assertDatabaseHas('users', ['email' => 'cajero@siscoe.bo', 'rol' => 'CAJERO']);
-        $this->assertDatabaseHas('users', ['email' => 'carnetizacion@siscoe.bo', 'rol' => 'USUARIO']);
-        $this->assertDatabaseHas('users', ['email' => 'guardia1@siscoe.bo', 'rol' => 'GUARDIA']);
         $this->assertDatabaseHas('disciplinas', ['nombre' => 'NATACION', 'activo' => true]);
         $this->assertDatabaseHas('disciplinas', ['nombre' => 'GIMNASIO', 'activo' => true]);
         $this->assertDatabaseHas('disciplinas', ['nombre' => 'PISCINA LIBRE', 'activo' => true]);
         $this->assertDatabaseHas('ciclos_piscina', ['activo' => true]);
+
+        // Verificar comando seguro siscoe:crear-admin sin contraseñas en código
+        $correoTest = 'admin.cli.test.' . uniqid() . '@siscoe.bo';
+        $this->artisan('siscoe:crear-admin', [
+            '--name'  => 'Admin Prueba CLI',
+            '--email' => $correoTest,
+            '--rol'   => 'ADMIN',
+        ])
+            ->expectsQuestion('Contraseña (mínimo 8 caracteres)', 'ClaveSegura99!')
+            ->expectsQuestion('Confirmar contraseña', 'ClaveSegura99!')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseHas('users', ['email' => $correoTest, 'rol' => 'ADMIN']);
     }
 }

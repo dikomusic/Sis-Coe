@@ -9,16 +9,27 @@ use Illuminate\Support\Facades\Hash;
 class GuardiaSaloneroSeeder extends Seeder
 {
     /**
-     * Crea un usuario de prueba con rol GUARDIA_SALONERO (08:30 - 17:30 toda la semana).
+     * Crea un usuario de prueba GUARDIA_SALONERO únicamente en entornos no productivos
+     * cuando SEED_SALONERO_PASSWORD está definido en .env.
      */
     public function run(): void
     {
-        User::updateOrCreate(
+        if (app()->isProduction()) {
+            return;
+        }
+
+        $password = (string) env('SEED_SALONERO_PASSWORD', '');
+        if ($password === '') {
+            $this->command?->warn('GuardiaSaloneroSeeder omitido: defina SEED_SALONERO_PASSWORD en .env o use `php artisan siscoe:crear-admin`.');
+            return;
+        }
+
+        User::firstOrCreate(
             ['email' => 'salonero@siscoe.bo'],
             [
-                'name' => 'Guardia Salonero',
-                'password' => Hash::make('Salonero2026*'),
-                'rol' => 'GUARDIA_SALONERO',
+                'name'              => 'Guardia Salonero',
+                'password'          => Hash::make($password),
+                'rol'               => 'GUARDIA_SALONERO',
                 'email_verified_at' => now(),
             ]
         );
