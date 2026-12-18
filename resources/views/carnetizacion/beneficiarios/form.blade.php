@@ -28,8 +28,8 @@
                 <x-carnetizacion.campo name="fecha_alta_coe" label="Alta en el COE" type="date"
                     :value="$beneficiario->fecha_alta_coe?->format('Y-m-d') ?? now()->format('Y-m-d')" opcional max="{{ now()->format('Y-m-d') }}" />
                 @if (! $nuevo)
-                    <x-carnetizacion.campo name="estado_beneficiario" label="Estado" type="select" required>
-                        @foreach (\App\Modules\Carnetizacion\Support\CatalogosCarnetizacion::ESTADOS_BENEFICIARIO as $e)
+                    <x-carnetizacion.campo name="estado_beneficiario" label="Estado" type="select" required ayuda="Para dar de baja formal (inactivando credenciales), use el botón Dar de baja en el expediente.">
+                        @foreach (\App\Modules\Carnetizacion\Support\CatalogosCarnetizacion::ESTADOS_BENEFICIARIO_EDICION as $e)
                             <option value="{{ $e }}" @selected(old('estado_beneficiario', $beneficiario->estado_beneficiario ?? 'ACTIVO') === $e)>{{ ucfirst(strtolower($e)) }}</option>
                         @endforeach
                     </x-carnetizacion.campo>

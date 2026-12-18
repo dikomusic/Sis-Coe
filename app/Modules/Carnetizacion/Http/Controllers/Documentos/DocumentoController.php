@@ -7,30 +7,16 @@ use App\Models\DocumentoRespaldo;
 use App\Models\Persona;
 use App\Models\SocioTitular;
 use App\Modules\Carnetizacion\Actions\Documentos\GuardarDocumento;
-use App\Modules\Carnetizacion\Support\CatalogosCarnetizacion;
+use App\Modules\Carnetizacion\Http\Requests\SubirDocumentoRequest;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentoController extends Controller
 {
-    public function store(Request $request, SocioTitular $socio, GuardarDocumento $guardar): RedirectResponse
+    public function store(SubirDocumentoRequest $request, SocioTitular $socio, GuardarDocumento $guardar): RedirectResponse
     {
-        $personas = $socio->beneficiarios()->pluck('persona_id')->push($socio->persona_id);
-
-        $datos = $request->validate([
-            'persona_id' => ['required', 'integer', Rule::in($personas->all())],
-            'tipo_documento' => ['required', Rule::in(array_keys(CatalogosCarnetizacion::TIPOS_DOCUMENTO))],
-            'archivo' => ['required', 'file', 'mimes:'.GuardarDocumento::MIMES, 'max:'.GuardarDocumento::MAX_KB],
-            'descripcion' => ['nullable', 'string', 'max:255'],
-        ], [], [
-            'persona_id' => 'persona',
-            'tipo_documento' => 'tipo de documento',
-            'archivo' => 'archivo',
-            'descripcion' => 'descripción',
-        ]);
+        $datos = $request->validated();
 
         $guardar->handle(
             Persona::findOrFail($datos['persona_id']),
@@ -52,7 +38,24 @@ class DocumentoController extends Controller
 
         return Storage::disk($disco)->response($ruta, basename($ruta), [
             'Content-Type' => Storage::disk($disco)->mimeType($ruta) ?: 'application/octet-stream',
+            'Cache-Control' => 'private, max-age=3600',
         ], 'inline');
+    }
+
+    public function destroy(DocumentoRespaldo $documento): RedirectResponse
+    {
+        $ruta = ltrim(preg_replace('#^storage/#', '', (string) $documento->ruta_archivo), '/');
+        if ($ruta !== '') {
+            foreach (['local', 'public'] as $disco) {
+                if (Storage::disk($disco)->exists($ruta)) {
+                    Storage::disk($disco)->delete($ruta);
+                }
+            }
+        }
+
+        $documento->delete();
+
+        return back()->with('exito', 'Documento de respaldo eliminado.');
     }
 
     public function foto(Persona $persona): StreamedResponse
@@ -60,6 +63,11 @@ class DocumentoController extends Controller
         $ruta = ltrim(preg_replace('#^storage/#', '', (string) $persona->foto), '/');
         abort_unless($ruta !== '' && Storage::disk('public')->exists($ruta), 404);
 
-        return Storage::disk('public')->response($ruta);
+        $etag = '"'.md5($ruta.'|'.Storage::disk('public')->lastModified($ruta)).'"';
+
+        return Storage::disk('public')->response($ruta, null, [
+            'Cache-Control' => 'private, max-age=86400',
+            'ETag' => $etag,
+        ]);
     }
 }

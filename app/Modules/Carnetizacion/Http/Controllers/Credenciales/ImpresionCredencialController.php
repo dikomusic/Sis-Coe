@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Credencial;
 use App\Modules\Carnetizacion\Actions\Credenciales\GenerarPdfCredenciales;
 use App\Modules\Carnetizacion\Exceptions\ReglaDeNegocioException;
+use App\Modules\Carnetizacion\Http\Requests\ImprimirLoteCredencialesRequest;
 use App\Modules\Carnetizacion\Support\CatalogosCarnetizacion;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -26,16 +27,13 @@ class ImpresionCredencialController extends Controller
         return $this->responder($request, collect([$credencial]), "credencial-{$numero}.pdf");
     }
 
-    public function lote(Request $request): Response
+    public function lote(ImprimirLoteCredencialesRequest $request): Response
     {
-        $ids = $request->validate([
-            'ids' => ['required', 'array', 'min:1', 'max:200'],
-            'ids.*' => ['integer', 'distinct', Rule::exists('credenciales', 'id')],
-        ])['ids'];
+        $ids = array_map('intval', $request->validated('ids'));
 
         $credenciales = Credencial::whereIn('id', $ids)
             ->get()
-            ->sortBy(fn ($c) => array_search($c->id, $ids))
+            ->sortBy(fn ($c) => array_search($c->id, $ids, true))
             ->values();
 
         return $this->responder($request, $credenciales, 'credenciales-'.now()->format('Ymd-His').'.pdf');

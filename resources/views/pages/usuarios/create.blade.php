@@ -94,3 +94,4 @@
     </form>
 </div>
 @endsection
+git add .env.example app/Console/Commands/CrearAdminSiscoeCommand.php database/seeders/CajasCatalogoOficialSeeder.php database/seeders/DatabaseSeeder.php database/seeders/GuardiaSaloneroSeeder.php database/seeders/GuardiaUsersSeeder.php database/seeders/SupervisorGuardiaSeeder.php tests/Feature/Cajas/CajasFlujoOperativoTest.php

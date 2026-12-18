@@ -14,6 +14,10 @@ final class CatalogosCarnetizacion
 
     public const ESTADOS_BENEFICIARIO = ['ACTIVO', 'BAJA', 'SUSPENDIDO'];
 
+    public const ESTADOS_BENEFICIARIO_EDICION = ['ACTIVO', 'SUSPENDIDO'];
+
+    public const EDAD_LIMITE_HIJOS = 25;
+
     public const GRUPOS_SANGUINEOS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'];
 
     public const ESTADOS_CREDENCIAL = ['ACTIVO', 'INACTIVO'];
@@ -85,5 +89,27 @@ final class CatalogosCarnetizacion
     public static function numeroCredencial(int $id): string
     {
         return str_pad((string) $id, 6, '0', STR_PAD_LEFT);
+    }
+
+    public static function aplicaLimiteEdad(?string $nombreParentesco, ?bool $flagParentesco = null): bool
+    {
+        if ($flagParentesco !== null) {
+            return $flagParentesco;
+        }
+        if (! $nombreParentesco) {
+            return false;
+        }
+
+        return str_contains(Str::upper(Str::ascii($nombreParentesco)), 'HIJ');
+    }
+
+    public static function superaEdadLimite(?\Illuminate\Support\Carbon $fechaNacimiento): bool
+    {
+        return $fechaNacimiento !== null && $fechaNacimiento->age >= self::EDAD_LIMITE_HIJOS;
+    }
+
+    public static function fechaCumpleEdadLimite(?\Illuminate\Support\Carbon $fechaNacimiento): ?\Illuminate\Support\Carbon
+    {
+        return $fechaNacimiento?->copy()->addYears(self::EDAD_LIMITE_HIJOS);
     }
 }

@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
- * Buscador unificado para Carnetización sobre las tablas personas,
- * socios_titulares y beneficiarios_titulares.
+ * Buscador unificado para Carnetización sobre `personas`, `socios_titulares` y
+ * `beneficiarios_titulares` usando LEFT JOINs directos en lugar de subconsultas correlacionadas.
  */
 final class BuscadorPersonas
 {
@@ -29,9 +29,9 @@ final class BuscadorPersonas
                 'beneficiario.socioTitular.persona',
                 'beneficiario.socioTitular.gradoRel',
             ])
-            ->orderBy('paterno')
-            ->orderBy('materno')
-            ->orderBy('nombres')
+            ->orderBy('personas.paterno')
+            ->orderBy('personas.materno')
+            ->orderBy('personas.nombres')
             ->limit($limite)
             ->get();
 
@@ -40,27 +40,36 @@ final class BuscadorPersonas
 
     private function consulta(string $texto): Builder
     {
-        $consulta = Persona::query()->where(fn ($q) => $q->whereHas('socio')->orWhereHas('beneficiario'));
+        $consulta = Persona::query()
+            ->leftJoin('socios_titulares as s', 's.persona_id', '=', 'personas.id')
+            ->leftJoin('beneficiarios_titulares as b', 'b.persona_id', '=', 'personas.id')
+            ->where(fn ($q) => $q->whereNotNull('s.id')->orWhereNotNull('b.id'))
+            ->select('personas.*');
+
         $compacto = strtoupper(str_replace(' ', '', $texto));
 
         if (preg_match('/^\d{3,}[A-Z]*$/', $compacto)) {
             $numero = preg_replace('/\D.*$/', '', $compacto);
 
             return $consulta->where(fn ($q) => $q
-                ->where('ci', 'ilike', $numero.'%')
-                ->orWhereHas('socio', fn ($sq) => $sq->where('codigo_cossmil', 'ilike', $compacto.'%')->orWhere('boleta_pago', 'ilike', $compacto.'%'))
-                ->orWhereHas('beneficiario', fn ($bq) => $bq->where('codigo_cossmil', 'ilike', $compacto.'%')));
+                ->where('personas.ci', 'ilike', $numero.'%')
+                ->orWhere('s.codigo_cossmil', 'ilike', $compacto.'%')
+                ->orWhere('s.boleta_pago', 'ilike', $compacto.'%')
+                ->orWhere('b.codigo_cossmil', 'ilike', $compacto.'%'));
         }
 
         foreach (explode(' ', $texto) as $palabra) {
+            if ($palabra === '') {
+                continue;
+            }
             $patron = '%'.addcslashes($palabra, '\\%_').'%';
             $consulta->where(fn ($q) => $q
-                ->where('paterno', 'ilike', $patron)
-                ->orWhere('materno', 'ilike', $patron)
-                ->orWhere('nombres', 'ilike', $patron)
-                ->orWhere('ci', 'ilike', $patron)
-                ->orWhereHas('socio', fn ($sq) => $sq->where('codigo_cossmil', 'ilike', $patron))
-                ->orWhereHas('beneficiario', fn ($bq) => $bq->where('codigo_cossmil', 'ilike', $patron)));
+                ->where('personas.paterno', 'ilike', $patron)
+                ->orWhere('personas.materno', 'ilike', $patron)
+                ->orWhere('personas.nombres', 'ilike', $patron)
+                ->orWhere('personas.ci', 'ilike', $patron)
+                ->orWhere('s.codigo_cossmil', 'ilike', $patron)
+                ->orWhere('b.codigo_cossmil', 'ilike', $patron));
         }
 
         return $consulta;

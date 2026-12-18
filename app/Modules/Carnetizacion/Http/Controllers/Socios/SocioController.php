@@ -59,6 +59,14 @@ class SocioController extends Controller
                 ->groupBy('b.socio_titular_id')
                 ->havingRaw('count(*) > 1')
                 ->select('b.socio_titular_id')))
+            ->when($filtro === 'hijos25', fn ($c) => $c->whereIn('socios_titulares.id', DB::table('beneficiarios_titulares as b')
+                ->join('parentescos as p', 'p.id', '=', 'b.parentesco_id')
+                ->join('personas as per', 'per.id', '=', 'b.persona_id')
+                ->where('b.estado_beneficiario', 'ACTIVO')
+                ->where(fn ($w) => $w->where('p.aplica_limite_edad', true)->orWhere('p.nombre', 'ilike', '%HIJ%'))
+                ->whereNotNull('per.fecha_nacimiento')
+                ->whereDate('per.fecha_nacimiento', '<=', today()->subYears(CatalogosCarnetizacion::EDAD_LIMITE_HIJOS)->toDateString())
+                ->select('b.socio_titular_id')))
             ->orderBy('personas.paterno')
             ->orderBy('personas.materno')
             ->orderBy('personas.nombres')
@@ -115,8 +123,12 @@ class SocioController extends Controller
                 ->get()
             : collect();
 
+        $rutaFoto = $socio->persona?->foto ? ltrim(preg_replace('#^storage/#', '', (string) $socio->persona->foto), '/') : null;
+        $tieneFoto = $rutaFoto !== null && $rutaFoto !== '' && \Illuminate\Support\Facades\Storage::disk('public')->exists($rutaFoto);
+
         return view('carnetizacion.socios.show', [
             'socio' => $socio,
+            'tieneFoto' => $tieneFoto,
             'seccion' => $seccion,
             'beneficiarios' => $beneficiarios,
             'credencialPropia' => $credencialPropia,
@@ -136,7 +148,12 @@ class SocioController extends Controller
 
     public function store(GuardarSocioRequest $request, GuardarSocio $guardar): RedirectResponse
     {
-        $socio = $guardar->handle($request->validated(), null, $request->file('foto'));
+        $socio = $guardar->handle(
+            $request->validated(),
+            null,
+            $request->file('foto'),
+            $request->personaExistente()
+        );
 
         return redirect()->route('carnetizacion.socios.show', $socio)
             ->with('exito', 'Socio registrado. Ahora puede agregar sus beneficiarios.');

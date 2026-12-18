@@ -6,8 +6,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'ERP Institucional' }} - SISCOE</title>
 
-    <!-- Tailwind CSS CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind CSS Local (Offline-Ready) -->
+    <script src="{{ asset('vendor/tailwindcss.min.js') }}"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -32,8 +32,8 @@
         }
     </script>
 
-    <!-- Alpine.js -->
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+    <!-- Alpine.js Local (Offline-Ready) -->
+    <script defer src="{{ asset('vendor/alpine.min.js') }}"></script>
 
     <style>
         [x-cloak] { display: none !important; }

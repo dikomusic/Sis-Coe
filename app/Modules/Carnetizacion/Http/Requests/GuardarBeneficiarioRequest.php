@@ -62,7 +62,7 @@ class GuardarBeneficiarioRequest extends FormRequest
         $reglas['observacion'] = ['nullable', 'string', 'max:2000'];
 
         if (! $this->nuevo()) {
-            $reglas['estado_beneficiario'] = ['required', Rule::in(CatalogosCarnetizacion::ESTADOS_BENEFICIARIO)];
+            $reglas['estado_beneficiario'] = ['required', Rule::in(CatalogosCarnetizacion::ESTADOS_BENEFICIARIO_EDICION)];
         } else {
             $reglas['tipo_documento'] = ['nullable', Rule::in(array_keys(CatalogosCarnetizacion::TIPOS_DOCUMENTO))];
             $reglas['documento'] = ['nullable', 'file', 'mimes:'.GuardarDocumento::MIMES, 'max:'.GuardarDocumento::MAX_KB];

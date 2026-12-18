@@ -42,10 +42,10 @@ final class GenerarPdfCredenciales
             'persona.beneficiario.socioTitular.gradoRel',
         ]);
 
-        $inactivas = $credenciales->reject(fn (Credencial $c) => $c->estado === 'ACTIVO');
-        if ($inactivas->isNotEmpty()) {
-            $numeros = $inactivas->map(fn (Credencial $c) => CatalogosCarnetizacion::numeroCredencial($c->id))->join(', ');
-            throw new ReglaDeNegocioException('Solo se imprimen credenciales activas. No lo están: '.$numeros.'.');
+        $noImprimibles = $credenciales->reject(fn (Credencial $c) => $c->estado === 'ACTIVO' && ! ($c->fecha_vencimiento?->isPast() ?? false));
+        if ($noImprimibles->isNotEmpty()) {
+            $numeros = $noImprimibles->map(fn (Credencial $c) => CatalogosCarnetizacion::numeroCredencial($c->id))->join(', ');
+            throw new ReglaDeNegocioException('Solo se imprimen credenciales activas y vigentes (no vencidas). Revise: '.$numeros.'.');
         }
 
         File::ensureDirectoryExists(storage_path('fonts'));

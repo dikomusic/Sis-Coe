@@ -1,59 +1,79 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SISCOE ERP · Círculo de Oficiales del Ejército (La Paz, Bolivia)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Sistema institucional ERP desarrollado en **Laravel 12 + PHP 8.2+ + PostgreSQL 16/18** con arquitectura modular (*Screaming Architecture*) sobre un núcleo unificado de `personas` en 3FN.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Módulos Principales
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+1. **Carnetización (`/carnetizacion`)**
+   - Padrón de Socios Titulares, Beneficiarios y Documentos de Respaldo privados.
+   - Reglas institucionales COE: cónyuge único activo, propagación automática de `BAJA`/`SUSPENDIDO`, límite de edad de **25 años en hijos** (bloqueo + tope de vencimiento + tarea programada diaria).
+   - Emisión e impresión PDF **CR80 (`85.6 × 54 mm`, 300 DPI — Zebra)** con recorte automático GD `21:27` (`315×405 px`) y verificación pública por **QR firmado (`HMAC-SHA256`)** en `/carnetizacion/verificar/{token}`.
+2. **Cajas y Disciplinas (`/cajas`)**
+   - Ventanilla de cobro por lotes, tarifario oficial COE (Socios, Beneficiarios, Particulares y U.E.E.), ciclo de piscina de 4 semanas y retiros proporcionales.
+   - Impresión calibrada milimétrica sobre cartón preimpreso (`8.9 × 5.6 cm`, **Epson L3210**, código de barras Code 128C).
+   - Mapa horario semanal, gestión de cupos, afiche PNG HD para WhatsApp, reprogramaciones con evidencia y arqueos PDF/Excel.
+3. **Control de Guardia (`/guardia`)**
+   - Ingreso/salida vehicular y peatonal, vehículos dentro, turnos (`MAÑANA`, `TARDE`, `NOCHE`), novedades con fotografía, relevos e informes PDF.
+4. **Seguridad y Usuarios (`/usuarios`)**
+   - Control de acceso por rol (`ADMIN`, `USUARIO`, `INVITADO`, `CAJERO`, `CAJAS`, `GUARDIA`, `SUPERVISOR_GUARDIA`, `GUARDIA_SALONERO`).
+   - Sin contraseñas fijas en el repositorio; alta inicial vía CLI segura.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+---
 
-## Learning Laravel
+## Requisitos del Servidor
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+- **PHP:** `>= 8.2` (recomendado `8.3` / `8.4`) con extensiones: `pdo_pgsql`, `mbstring`, `xml`, `bcmath`, `curl`, `zip`, `gd`, `intl`.
+- **Base de datos:** PostgreSQL `16` o `18`.
+- **Servidor web (producción):** Nginx + PHP-FPM sobre Ubuntu Server LTS (`24.04` / `26.04`).
+- **Herramientas:** Composer `2.x`, Node.js `20 LTS` (opcional si se compila Vite).
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-## Laravel Sponsors
+## Instalación Rápida (Desarrollo o Servidor)
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```bash
+# 1. Clonar repositorio
+git clone -b test/integracion https://github.com/dikomusic/Sis-Coe.git siscoe
+cd siscoe
 
-### Premium Partners
+# 2. Dependencias PHP
+composer install --optimize-autoloader
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+# 3. Configurar entorno (.env con credenciales PostgreSQL)
+cp .env.example .env
+php artisan key:generate
 
-## Contributing
+# 4. Crear estructura, índices y catálogos oficiales COE (idempotente, sin contraseñas)
+php artisan migrate --seed
+php artisan storage:link
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+# 5. Crear el primer usuario Administrador de forma segura (contraseña oculta)
+php artisan siscoe:crear-admin
+```
 
-## Code of Conduct
+---
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Comandos Artisan Operativos
 
-## Security Vulnerabilities
+| Comando | Propósito |
+| --- | --- |
+| `php artisan siscoe:crear-admin` | Crea un usuario inicial (`ADMIN`, `CAJERO`, `USUARIO`, `GUARDIA`, etc.) pidiendo contraseña oculta por consola. |
+| `php artisan beneficiarios:verificar-edad` | Aplica la baja automática a hijos beneficiarios que cumplieron 25 años (programado diario `00:15` en `routes/console.php`). |
+| `php artisan migrar:siscoe` | Importación/migración de socios y beneficiarios desde origen institucional. |
+| `php artisan test` | Ejecuta la batería completa de pruebas automatizadas (Unit + Feature). |
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+---
 
-## License
+## Despliegue en Ubuntu Server y Respaldos
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- **Guía paso a paso Ubuntu Server:** [docs/DESPLIEGUE_UBUNTU.md](docs/DESPLIEGUE_UBUNTU.md)
+- **Plantilla Nginx (HTTPS `:443` + compatibilidad `:8000`):** [deploy/nginx/siscoe.conf](deploy/nginx/siscoe.conf)
+- **Respaldo diario automático PostgreSQL (retención 30 días):** [deploy/scripts/backup_postgres.sh](deploy/scripts/backup_postgres.sh)
+
+### Cron recomendado en Ubuntu (`crontab -e`)
+```cron
+* * * * * cd /var/www/siscoe && php artisan schedule:run >> /dev/null 2>&1
+0 2 * * * /var/www/siscoe/deploy/scripts/backup_postgres.sh >> /var/log/siscoe-backup.log 2>&1
+```

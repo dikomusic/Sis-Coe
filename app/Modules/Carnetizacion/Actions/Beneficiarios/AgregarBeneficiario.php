@@ -47,6 +47,14 @@ final class AgregarBeneficiario
                 }
             }
 
+            // Normativa COE: hijos mayores de 25 años no pueden registrarse como beneficiarios activos
+            if (CatalogosCarnetizacion::aplicaLimiteEdad($parentesco->nombre, (bool) $parentesco->aplica_limite_edad)) {
+                $fechaNacRaw = $datos['fecha_nacimiento'] ?? $existente?->fecha_nacimiento;
+                if ($fechaNacRaw && CatalogosCarnetizacion::superaEdadLimite(\Illuminate\Support\Carbon::parse($fechaNacRaw))) {
+                    throw new ReglaDeNegocioException('Normativa COE: los hijos de 25 años o más no pueden registrarse como beneficiarios activos.');
+                }
+            }
+
             if ($existente) {
                 if ($existente->socio()->exists()) {
                     throw new ReglaDeNegocioException('Esta persona ya está registrada como socio titular.');

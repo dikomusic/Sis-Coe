@@ -15,7 +15,7 @@
     .banda strong { display: block; font-size: 20px; }
     .vigente { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
     .anulada { background: #fff1f2; border-color: #fecdd3; color: #9f1239; }
-    .vencida { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+    .vencida, .suspendida { background: #fffbeb; border-color: #fde68a; color: #92400e; }
     .caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
     .caja strong { font-size: 18px; color: #0f172a; }
     .caja p { margin: 4px 0 0; color: #64748b; font-size: 14px; }
@@ -28,8 +28,7 @@
 </head>
 <body>
 <header>
-    @php($escudoPath = file_exists(resource_path('images/coe-escudo.jpg')) ? resource_path('images/coe-escudo.jpg') : public_path('images/logo-coe.jpg'))
-    <img src="data:image/jpeg;base64,{{ base64_encode(file_get_contents($escudoPath)) }}" alt="Escudo COE" width="44" height="60" style="object-fit: cover; border-radius: 6px">
+    <img src="{{ asset('images/logo-coe.jpg') }}" alt="Escudo COE" width="44" height="60" style="object-fit: cover; border-radius: 6px">
     <div><strong>VERIFICACIÓN</strong><span>Círculo de Oficiales del Ejército</span></div>
 </header>
 <main>
@@ -37,13 +36,7 @@
         <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $estado === 'vigente' ? 'M5 12.5l4.5 4.5L19 7' : 'M6 6l12 12M18 6L6 18' }}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <div>
             <strong>Credencial {{ $estado }}</strong>
-            @if ($estado === 'vigente')
-                La persona está habilitada.
-            @elseif ($estado === 'vencida')
-                Venció el {{ $credencial->fecha_vencimiento?->format('d/m/Y') }}.
-            @else
-                Estado inactivo ({{ $credencial->motivo }}).
-            @endif
+            {{ $detalleEstado }}
         </div>
     </div>
     <div class="caja">

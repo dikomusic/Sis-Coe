@@ -27,7 +27,7 @@
                             @endif
                         </td>
                         <td class="acciones">
-                            @if ($c->estado === 'ACTIVO')
+                            @if ($c->estado === 'ACTIVO' && ! ($c->fecha_vencimiento?->isPast() ?? false))
                                 @can('carnetizacion-editar')
                                     <a href="{{ route('carnetizacion.credenciales.pdf', $c) }}" target="_blank">PDF CR80</a>
                                 @endcan

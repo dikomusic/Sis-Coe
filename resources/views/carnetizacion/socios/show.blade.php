@@ -7,8 +7,7 @@
 <nav class="ruta" aria-label="Ruta"><a href="{{ route('carnetizacion.inicio') }}">Inicio</a> / <a href="{{ route('carnetizacion.socios.index') }}">Socios</a> / <span>{{ $p->nombre_completo }}</span></nav>
 
 <header class="ficha">
-    @php($rutaFoto = $p->foto ? ltrim(preg_replace('#^storage/#', '', $p->foto), '/') : null)
-    @if ($rutaFoto && \Illuminate\Support\Facades\Storage::disk('public')->exists($rutaFoto))
+    @if ($tieneFoto)
         <img class="foto" src="{{ route('carnetizacion.personas.foto', $p) }}" alt="Foto de {{ $p->nombre_completo }}">
     @else
         <div class="foto" role="img" aria-label="Sin foto">Sin foto</div>

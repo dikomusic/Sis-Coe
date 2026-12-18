@@ -61,15 +61,25 @@
             <span class="muted pequeno">{{ number_format($totales['socios_activos'], 0, ',', '.') }} activos · {{ number_format($totales['beneficiarios_activos'], 0, ',', '.') }} beneficiarios activos</span>
         </a>
         @can('carnetizacion-editar')
-            <a href="{{ route('carnetizacion.credenciales.index') }}" class="tarjeta dato-grande">
+            <a href="{{ route('carnetizacion.credenciales.index', ['filtro' => 'vigentes']) }}" class="tarjeta dato-grande">
                 <span class="numero" style="color: var(--magenta-texto)">{{ number_format($totales['credenciales_activas'], 0, ',', '.') }}</span>
-                <strong>Credenciales activas</strong>
+                <strong>Credenciales vigentes</strong>
                 <span class="muted pequeno">Imprimir en formato tarjeta CR80</span>
+            </a>
+            <a href="{{ route('carnetizacion.credenciales.index', ['filtro' => 'por_vencer']) }}" class="tarjeta dato-grande">
+                <span class="numero" style="color: {{ $totales['credenciales_alerta'] > 0 ? '#b45309' : 'inherit' }}">{{ number_format($totales['credenciales_alerta'], 0, ',', '.') }}</span>
+                <strong>Por vencer (30 d) / vencidas</strong>
+                <span class="muted pequeno">Renovaciones pendientes</span>
             </a>
             <a href="{{ route('carnetizacion.socios.index', ['filtro' => 'conyuges']) }}" class="tarjeta dato-grande">
                 <span class="numero">{{ number_format($totales['conyuges_dobles'], 0, ',', '.') }}</span>
                 <strong>Socios con dos cónyuges activos</strong>
                 <span class="muted pequeno">Control de duplicidad familiar</span>
+            </a>
+            <a href="{{ route('carnetizacion.socios.index', ['filtro' => 'hijos25']) }}" class="tarjeta dato-grande">
+                <span class="numero" style="color: {{ $totales['hijos_mayores_25'] > 0 ? '#be123c' : 'inherit' }}">{{ number_format($totales['hijos_mayores_25'], 0, ',', '.') }}</span>
+                <strong>Hijos ≥ 25 años activos</strong>
+                <span class="muted pequeno">Control normativo mayoría de edad</span>
             </a>
         @endcan
     </div>

@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'Acceso al Sistema' }} - SISCOE COE</title>
 
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="{{ asset('vendor/tailwindcss.min.js') }}"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -26,7 +26,7 @@
             }
         }
     </script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+    <script defer src="{{ asset('vendor/alpine.min.js') }}"></script>
 </head>
 <body class="h-full flex items-center justify-center p-4 bg-gradient-to-br from-[#121214] via-[#1E1E24] to-[#121214] text-slate-100">
 

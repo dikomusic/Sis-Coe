@@ -9,16 +9,15 @@ use App\Models\Parentesco;
 use App\Models\SocioTitular;
 use App\Modules\Carnetizacion\Actions\Beneficiarios\AgregarBeneficiario;
 use App\Modules\Carnetizacion\Actions\Beneficiarios\DarDeBaja;
-use App\Modules\Carnetizacion\Actions\Documentos\GuardarDocumento;
 use App\Modules\Carnetizacion\Actions\Personas\GuardarPersona;
 use App\Modules\Carnetizacion\Exceptions\ReglaDeNegocioException;
+use App\Modules\Carnetizacion\Http\Requests\DarDeBajaBeneficiarioRequest;
 use App\Modules\Carnetizacion\Http\Requests\GuardarBeneficiarioRequest;
 use App\Modules\Carnetizacion\Support\CatalogosCarnetizacion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class BeneficiarioController extends Controller
@@ -66,9 +65,40 @@ class BeneficiarioController extends Controller
         BeneficiarioTitular $beneficiario,
         GuardarPersona $guardarPersona
     ): RedirectResponse {
+        $datos = $request->validated();
+
         try {
-            DB::transaction(function () use ($request, $beneficiario, $guardarPersona) {
-                $guardarPersona->handle($request->validated(), $beneficiario->persona, $request->file('foto'));
+            DB::transaction(function () use ($request, $datos, $beneficiario, $guardarPersona) {
+                $parentesco = Parentesco::findOrFail((int) $datos['parentesco_id']);
+
+                // Validar cónyuge único activo al editar parentesco o estado
+                if (
+                    ($datos['estado_beneficiario'] ?? $beneficiario->estado_beneficiario) === 'ACTIVO'
+                    && CatalogosCarnetizacion::esConyuge($parentesco->nombre)
+                ) {
+                    $otroConyuge = BeneficiarioTitular::where('socio_titular_id', $beneficiario->socio_titular_id)
+                        ->where('id', '<>', $beneficiario->id)
+                        ->where('estado_beneficiario', 'ACTIVO')
+                        ->whereHas('parentescoRel', fn ($q) => $q->where('nombre', 'ilike', '%CONYUG%')->orWhere('nombre', 'ilike', '%ESPOS%'))
+                        ->exists();
+
+                    if ($otroConyuge) {
+                        throw new ReglaDeNegocioException('El socio ya tiene otro cónyuge activo registrado. Dé de baja al anterior primero.');
+                    }
+                }
+
+                // Normativa COE: impedir dejar ACTIVO a un hijo que ya cumplió 25 años
+                if (
+                    ($datos['estado_beneficiario'] ?? $beneficiario->estado_beneficiario) === 'ACTIVO'
+                    && CatalogosCarnetizacion::aplicaLimiteEdad($parentesco->nombre, (bool) $parentesco->aplica_limite_edad)
+                ) {
+                    $fechaNacRaw = $datos['fecha_nacimiento'] ?? $beneficiario->persona?->fecha_nacimiento;
+                    if ($fechaNacRaw && CatalogosCarnetizacion::superaEdadLimite(Carbon::parse($fechaNacRaw))) {
+                        throw new ReglaDeNegocioException('Normativa COE: los hijos de 25 años o más no pueden mantenerse como beneficiarios activos. Use la opción Dar de baja.');
+                    }
+                }
+
+                $guardarPersona->handle($datos, $beneficiario->persona, $request->file('foto'), 'BENEFICIARIO');
                 $beneficiario->update($request->safe()->only([
                     'parentesco_id',
                     'codigo_cossmil',
@@ -105,20 +135,12 @@ class BeneficiarioController extends Controller
         ]);
     }
 
-    public function darDeBaja(Request $request, BeneficiarioTitular $beneficiario, DarDeBaja $darDeBaja): RedirectResponse
-    {
-        $beneficiario->load('parentescoRel');
-        $datos = $request->validate([
-            'motivo' => ['required', Rule::in(DarDeBaja::motivosPara($beneficiario))],
-            'fecha' => ['required', 'date', 'before_or_equal:today'],
-            'observacion' => ['nullable', 'string', 'max:2000', 'required_if:motivo,OTRO'],
-            'documento' => ['nullable', 'file', 'mimes:'.GuardarDocumento::MIMES, 'max:'.GuardarDocumento::MAX_KB],
-        ], [], [
-            'motivo' => 'motivo',
-            'fecha' => 'fecha de la baja',
-            'observacion' => 'observación',
-            'documento' => 'documento',
-        ]);
+    public function darDeBaja(
+        DarDeBajaBeneficiarioRequest $request,
+        BeneficiarioTitular $beneficiario,
+        DarDeBaja $darDeBaja
+    ): RedirectResponse {
+        $datos = $request->validated();
 
         $teniaCredencial = Credencial::where('persona_id', $beneficiario->persona_id)
             ->where('estado', 'ACTIVO')
@@ -143,6 +165,8 @@ class BeneficiarioController extends Controller
 
     public function reactivar(Request $request, BeneficiarioTitular $beneficiario): RedirectResponse
     {
+        $beneficiario->loadMissing(['persona', 'parentescoRel']);
+
         if ($beneficiario->estado_beneficiario === 'ACTIVO') {
             return back()->with('exito', 'Este beneficiario ya está activo.');
         }
@@ -158,6 +182,15 @@ class BeneficiarioController extends Controller
             if ($otroConyuge) {
                 return back()->with('error', 'El socio ya tiene otro cónyuge activo. Dé de baja al otro antes de reactivar.');
             }
+        }
+
+        // Normativa COE: no reactivar hijos que ya cumplieron 25 años
+        if (
+            CatalogosCarnetizacion::aplicaLimiteEdad($parentesco?->nombre, $parentesco ? (bool) $parentesco->aplica_limite_edad : null)
+            && $beneficiario->persona?->fecha_nacimiento
+            && CatalogosCarnetizacion::superaEdadLimite(Carbon::parse($beneficiario->persona->fecha_nacimiento))
+        ) {
+            return back()->with('error', 'Normativa COE: no se puede reactivar a un hijo de 25 años o más como beneficiario.');
         }
 
         $nota = '[REACTIVADO '.now()->format('d/m/Y').' · '.$request->user()->name.']';

@@ -33,6 +33,7 @@
             <select id="filtro" name="filtro">
                 <option value="">Todos los socios</option>
                 <option value="conyuges" @selected($filtro === 'conyuges')>Con dos cónyuges activos</option>
+                <option value="hijos25" @selected($filtro === 'hijos25')>Con hijos ≥ 25 años activos</option>
             </select>
         </div>
         <div class="fila">

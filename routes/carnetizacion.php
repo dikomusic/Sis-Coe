@@ -50,22 +50,19 @@ Route::middleware(['auth', 'role:ADMIN,USUARIO,INVITADO'])
             Route::post('/beneficiarios/{beneficiario}/reactivar', [BeneficiarioController::class, 'reactivar'])->whereNumber('beneficiario')->name('beneficiarios.reactivar');
 
             Route::post('/socios/{socio}/documentos', [DocumentoController::class, 'store'])->whereNumber('socio')->name('documentos.store');
+            Route::delete('/documentos/{documento}', [DocumentoController::class, 'destroy'])->whereNumber('documento')->name('documentos.destroy');
 
             Route::get('/credenciales', [CredencialController::class, 'index'])->name('credenciales.index');
             Route::get('/credenciales/nueva', [CredencialController::class, 'create'])->name('credenciales.create');
             Route::post('/credenciales', [CredencialController::class, 'store'])->name('credenciales.store');
             Route::post('/credenciales/{credencial}/anular', [CredencialController::class, 'anular'])->whereNumber('credencial')->name('credenciales.anular');
 
-            Route::get('/credenciales/pdf', [ImpresionCredencialController::class, 'lote'])->name('credenciales.pdf.lote');
+            Route::match(['get', 'post'], '/credenciales/pdf', [ImpresionCredencialController::class, 'lote'])->name('credenciales.pdf.lote');
             Route::get('/credenciales/{credencial}/pdf', [ImpresionCredencialController::class, 'show'])->whereNumber('credencial')->name('credenciales.pdf');
         });
 
-        // Administración de usuarios (ADMIN)
+        // Administración de usuarios unificada en /usuarios global del ERP
         Route::middleware('can:carnetizacion-administrar')->group(function () {
-            Route::get('/usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
-            Route::get('/usuarios/nuevo', [UsuarioController::class, 'create'])->name('usuarios.create');
-            Route::post('/usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');
-            Route::get('/usuarios/{usuario}/editar', [UsuarioController::class, 'edit'])->whereNumber('usuario')->name('usuarios.edit');
-            Route::put('/usuarios/{usuario}', [UsuarioController::class, 'update'])->whereNumber('usuario')->name('usuarios.update');
+            Route::get('/usuarios', fn () => redirect()->route('usuarios.index'))->name('usuarios.index');
         });
     });

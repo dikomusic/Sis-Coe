@@ -15,7 +15,16 @@
                         </td>
                         <td>{{ $d->persona?->nombre_completo ?? '—' }}</td>
                         <td class="num muted">{{ $d->created_at?->format('d/m/Y') ?? '—' }}{{ $d->creador ? ' · '.$d->creador->name : '' }}</td>
-                        <td class="acciones"><a href="{{ route('carnetizacion.documentos.show', $d) }}" target="_blank">Abrir</a></td>
+                        <td class="acciones">
+                            <a href="{{ route('carnetizacion.documentos.show', $d) }}" target="_blank">Abrir</a>
+                            @can('carnetizacion-editar')
+                                <form method="POST" action="{{ route('carnetizacion.documentos.destroy', $d) }}" style="display: inline; margin-left: 8px" data-confirmar="¿Eliminar este documento de respaldo?">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" style="background: none; border: 0; color: #be123c; font-weight: 700; cursor: pointer; padding: 0; font-size: inherit">Eliminar</button>
+                                </form>
+                            @endcan
+                        </td>
                     </tr>
                 @endforeach
                 </tbody>

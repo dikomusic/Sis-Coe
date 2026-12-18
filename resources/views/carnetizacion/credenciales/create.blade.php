@@ -15,12 +15,14 @@
             @foreach ($titulares as $t)
                 @php($vig = $vigentes->get($t['persona_id']))
                 <option value="{{ $t['persona_id'] }}" @selected($elegido === (string) $t['persona_id'])
-                    data-vigente="{{ $vig ? 'Tiene la credencial N.º '.\App\Modules\Carnetizacion\Support\CatalogosCarnetizacion::numeroCredencial($vig->id).' activa hasta '.$vig->fecha_vencimiento->format('d/m/Y').'. Al emitir una nueva, la anterior pasará a INACTIVO.' : '' }}">
+                    data-vigente="{{ $vig ? 'Tiene la credencial N.º '.\App\Modules\Carnetizacion\Support\CatalogosCarnetizacion::numeroCredencial($vig->id).' activa hasta '.$vig->fecha_vencimiento->format('d/m/Y').'. Al emitir una nueva, la anterior pasará a INACTIVO.' : '' }}"
+                    data-tope-edad="{{ $t['tope_edad'] ?? '' }}">
                     {{ $t['texto'] }}{{ $t['beneficiario'] && $t['beneficiario']->estado_beneficiario !== 'ACTIVO' ? ' ('.mb_strtolower($t['beneficiario']->estado_beneficiario).')' : '' }}
                 </option>
             @endforeach
         </x-carnetizacion.campo>
         <p class="aviso aviso-atencion" data-aviso-vigente hidden style="margin: 0"></p>
+        <p class="aviso aviso-atencion" data-aviso-edad hidden style="margin: 0"></p>
 
         <fieldset class="pila" style="gap: 8px">
             <legend style="font-size: 14px; margin-bottom: 4px">Motivo de emisión</legend>
@@ -59,11 +61,33 @@
 document.addEventListener('DOMContentLoaded', () => {
     const para = document.getElementById('persona_id');
     const aviso = document.querySelector('[data-aviso-vigente]');
+    const avisoEdad = document.querySelector('[data-aviso-edad]');
+    const inputVence = document.getElementById('fecha_vencimiento');
+    const defaultVence = inputVence?.value || '';
+
     const actualizar = () => {
-        const texto = para.selectedOptions[0]?.dataset.vigente || '';
+        const opt = para.selectedOptions[0];
+        const texto = opt?.dataset.vigente || '';
         aviso.textContent = texto; aviso.hidden = texto === '';
         if (texto && document.querySelector('[name=motivo_estado]:checked')?.value === 'AFILIACION') {
             document.querySelector('[name=motivo_estado][value=RENOVACION_POR_CADUCIDAD]').checked = true;
+        }
+
+        const topeEdad = opt?.dataset.topeEdad || '';
+        if (topeEdad && inputVence) {
+            inputVence.max = topeEdad;
+            if (defaultVence && topeEdad < defaultVence) {
+                inputVence.value = topeEdad;
+                avisoEdad.textContent = `Normativa COE: por límite de 25 años en hijos, la credencial vence como máximo el ${topeEdad.split('-').reverse().join('/')}.`;
+                avisoEdad.hidden = false;
+            } else {
+                inputVence.value = defaultVence;
+                avisoEdad.hidden = true;
+            }
+        } else if (inputVence) {
+            inputVence.removeAttribute('max');
+            inputVence.value = defaultVence;
+            avisoEdad.hidden = true;
         }
     };
     para.addEventListener('change', actualizar);

@@ -9,38 +9,87 @@ use App\Models\Persona;
 use App\Models\SocioTitular;
 use App\Modules\Carnetizacion\Actions\Credenciales\EmitirCredencial;
 use App\Modules\Carnetizacion\Exceptions\ReglaDeNegocioException;
+use App\Modules\Carnetizacion\Http\Requests\AnularCredencialRequest;
+use App\Modules\Carnetizacion\Http\Requests\EmitirCredencialRequest;
 use App\Modules\Carnetizacion\Support\CatalogosCarnetizacion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CredencialController extends Controller
 {
-    public function index(): View
+    public const FILTROS = ['vigentes', 'por_vencer', 'vencidas', 'inactivas'];
+
+    public function index(Request $request): View
     {
-        $con = [
-            'persona.socio.gradoRel',
-            'persona.beneficiario.parentescoRel',
-            'persona.beneficiario.socioTitular.persona',
-        ];
+        $q = trim((string) $request->query('q', ''));
+        $filtro = in_array($request->query('filtro'), self::FILTROS, true)
+            ? (string) $request->query('filtro')
+            : 'vigentes';
+
+        $hoy = today()->toDateString();
+        $en30Dias = today()->addDays(30)->toDateString();
+
+        $query = Credencial::query()
+            ->join('personas', 'personas.id', '=', 'credenciales.persona_id')
+            ->leftJoin('socios_titulares', 'socios_titulares.persona_id', '=', 'personas.id')
+            ->leftJoin('beneficiarios_titulares', 'beneficiarios_titulares.persona_id', '=', 'personas.id')
+            ->where(fn ($w) => $w->whereNotNull('socios_titulares.id')->orWhereNotNull('beneficiarios_titulares.id'))
+            ->select('credenciales.*')
+            ->with([
+                'persona.socio.gradoRel',
+                'persona.beneficiario.parentescoRel',
+                'persona.beneficiario.socioTitular.persona',
+            ]);
+
+        match ($filtro) {
+            'por_vencer' => $query->where('credenciales.estado', 'ACTIVO')
+                ->whereDate('credenciales.fecha_vencimiento', '>=', $hoy)
+                ->whereDate('credenciales.fecha_vencimiento', '<=', $en30Dias)
+                ->orderBy('credenciales.fecha_vencimiento'),
+            'vencidas' => $query->where('credenciales.estado', 'ACTIVO')
+                ->whereDate('credenciales.fecha_vencimiento', '<', $hoy)
+                ->orderByDesc('credenciales.fecha_vencimiento'),
+            'inactivas' => $query->where('credenciales.estado', 'INACTIVO')
+                ->orderByDesc('credenciales.updated_at'),
+            default => $query->where('credenciales.estado', 'ACTIVO')
+                ->whereDate('credenciales.fecha_vencimiento', '>=', $hoy)
+                ->orderByDesc('credenciales.fecha_emision'),
+        };
+
+        if ($q !== '') {
+            $limpio = preg_replace('/^0+/', '', str_replace(' ', '', $q));
+            if (ctype_digit($limpio) && $limpio !== '') {
+                $idExacto = (int) $limpio;
+                $query->where(fn ($w) => $w
+                    ->where('credenciales.id', $idExacto)
+                    ->orWhere('personas.ci', 'ilike', $q.'%'));
+            } else {
+                foreach (explode(' ', $q) as $palabra) {
+                    if ($palabra === '') {
+                        continue;
+                    }
+                    $patron = '%'.addcslashes($palabra, '\\%_').'%';
+                    $query->where(fn ($w) => $w
+                        ->where('personas.paterno', 'ilike', $patron)
+                        ->orWhere('personas.materno', 'ilike', $patron)
+                        ->orWhere('personas.nombres', 'ilike', $patron)
+                        ->orWhere('personas.ci', 'ilike', $patron));
+                }
+            }
+        }
+
+        $credenciales = $query
+            ->orderByDesc('credenciales.id')
+            ->paginate(25)
+            ->withQueryString();
 
         return view('carnetizacion.credenciales.index', [
-            'activas' => Credencial::where('estado', 'ACTIVO')
-                ->whereHas('persona', fn ($q) => $q->whereHas('socio')->orWhereHas('beneficiario'))
-                ->with($con)
-                ->orderByDesc('fecha_emision')
-                ->orderByDesc('id')
-                ->limit(100)
-                ->get(),
-            'inactivas' => Credencial::where('estado', 'INACTIVO')
-                ->whereHas('persona', fn ($q) => $q->whereHas('socio')->orWhereHas('beneficiario'))
-                ->with($con)
-                ->orderByDesc('updated_at')
-                ->orderByDesc('id')
-                ->limit(25)
-                ->get(),
+            'credenciales' => $credenciales,
+            'filtro' => $filtro,
+            'q' => $q,
+            'puedeImprimir' => in_array($filtro, ['vigentes', 'por_vencer'], true),
         ]);
     }
 
@@ -51,15 +100,29 @@ class CredencialController extends Controller
             'beneficiarios' => fn ($b) => $b->where('estado_beneficiario', '<>', 'BAJA')->with(['persona', 'parentescoRel']),
         ])->findOrFail($request->query('socio'));
 
+        $vencimientoDefault = today()->addYears(EmitirCredencial::ANIOS_VIGENCIA);
+
         $titulares = collect([[
             'persona_id' => $socio->persona_id,
             'texto' => $socio->persona->nombre_completo.' — Socio titular',
             'beneficiario' => null,
-        ]])->concat($socio->beneficiarios->map(fn (BeneficiarioTitular $b) => [
-            'persona_id' => $b->persona_id,
-            'texto' => $b->persona->nombre_completo.' — '.mb_strtolower($b->parentescoRel?->nombre ?? 'beneficiario'),
-            'beneficiario' => $b,
-        ]));
+            'tope_edad' => null,
+        ]])->concat($socio->beneficiarios->map(function (BeneficiarioTitular $b) {
+            $aplicaLimite = CatalogosCarnetizacion::aplicaLimiteEdad(
+                $b->parentescoRel?->nombre,
+                $b->parentescoRel ? (bool) $b->parentescoRel->aplica_limite_edad : null
+            );
+            $topeEdad = ($aplicaLimite && $b->persona?->fecha_nacimiento)
+                ? CatalogosCarnetizacion::fechaCumpleEdadLimite(Carbon::parse($b->persona->fecha_nacimiento))?->format('Y-m-d')
+                : null;
+
+            return [
+                'persona_id' => $b->persona_id,
+                'texto' => $b->persona->nombre_completo.' — '.mb_strtolower($b->parentescoRel?->nombre ?? 'beneficiario'),
+                'beneficiario' => $b,
+                'tope_edad' => $topeEdad,
+            ];
+        }));
 
         $personaIds = $titulares->pluck('persona_id')->all();
         $vigentes = Credencial::whereIn('persona_id', $personaIds)
@@ -77,26 +140,15 @@ class CredencialController extends Controller
             'titulares' => $titulares,
             'elegido' => (string) old('persona_id', (string) $elegidoDefault),
             'vigentes' => $vigentes,
-            'vencimiento' => today()->addYears(EmitirCredencial::ANIOS_VIGENCIA),
+            'vencimiento' => $vencimientoDefault,
         ]);
     }
 
-    public function store(Request $request, EmitirCredencial $emitir): RedirectResponse
+    public function store(EmitirCredencialRequest $request, EmitirCredencial $emitir): RedirectResponse
     {
-        $socio = SocioTitular::with('beneficiarios')->findOrFail($request->input('socio_id'));
-        $personasPermitidas = $socio->beneficiarios->pluck('persona_id')->push($socio->persona_id)->all();
-
-        $datos = $request->validate([
-            'persona_id' => ['required', 'integer', Rule::in($personasPermitidas)],
-            'motivo_estado' => ['required', Rule::in(array_keys(CatalogosCarnetizacion::MOTIVOS_EMISION))],
-            'fecha_vencimiento' => ['required', 'date', 'after:today'],
-        ], [], [
-            'persona_id' => 'titular de la credencial',
-            'motivo_estado' => 'motivo de emisión',
-            'fecha_vencimiento' => 'fecha de vencimiento',
-        ]);
-
-        $persona = Persona::with(['socio', 'beneficiario'])->findOrFail($datos['persona_id']);
+        $datos = $request->validated();
+        $persona = Persona::with(['socio', 'beneficiario.parentescoRel', 'beneficiario.socioTitular'])
+            ->findOrFail($datos['persona_id']);
 
         $tieneActiva = Credencial::where('persona_id', $persona->id)->where('estado', 'ACTIVO')->exists();
         if ($tieneActiva && $datos['motivo_estado'] === 'AFILIACION') {
@@ -105,28 +157,29 @@ class CredencialController extends Controller
             ]);
         }
 
+        $fechaSolicitada = Carbon::parse($datos['fecha_vencimiento']);
+
         try {
-            $credencial = $emitir->handle($persona, $datos['motivo_estado'], Carbon::parse($datos['fecha_vencimiento']));
+            $credencial = $emitir->handle($persona, $datos['motivo_estado'], $fechaSolicitada);
         } catch (ReglaDeNegocioException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 
         $numero = CatalogosCarnetizacion::numeroCredencial($credencial->id);
+        $notaTope = $credencial->fecha_vencimiento->lessThan($fechaSolicitada)
+            ? ' (vencimiento ajustado automáticamente al cumplimiento de los 25 años: '.$credencial->fecha_vencimiento->format('d/m/Y').')'
+            : '';
 
         return redirect()->route('carnetizacion.credenciales.index')
-            ->with('exito', "Credencial N.º {$numero} emitida y lista para impresión.")
+            ->with('exito', "Credencial N.º {$numero} emitida y lista para impresión{$notaTope}.")
             ->with('recien_emitida', $credencial->id);
     }
 
-    public function anular(Request $request, Credencial $credencial): RedirectResponse
+    public function anular(AnularCredencialRequest $request, Credencial $credencial): RedirectResponse
     {
-        $datos = $request->validate([
-            'motivo_estado' => ['required', Rule::in(array_keys(CatalogosCarnetizacion::MOTIVOS_ANULACION_CREDENCIAL))],
-        ]);
-
         $credencial->update([
             'estado' => 'INACTIVO',
-            'motivo_estado' => $datos['motivo_estado'],
+            'motivo_estado' => $request->validated('motivo_estado'),
         ]);
 
         return back()->with('exito', 'Credencial N.º '.CatalogosCarnetizacion::numeroCredencial($credencial->id).' marcada como inactiva.');
